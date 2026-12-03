@@ -199,6 +199,10 @@ body.sbopen{padding-bottom:190px}
 <div class="bar" style="margin-top:12px">
   <button class="btn" id="unfreeze">Odmrzni sve</button>
   <button class="btn" id="clrPairs">Obriši istoriju parova</button>
+  <button class="btn" id="imgCopy">Kopiraj sliku rasporeda</button>
+  <button class="btn" id="imgShare">Podeli sliku</button>
+  <button class="btn" id="linkCopy">Kopiraj link ka rasporedu</button>
+  <button class="btn" id="linkShare" hidden>Podeli link</button>
   <button class="btn" id="copy">Kopiraj raspored kao tekst</button>
   <button class="btn" id="fs">Ceo ekran</button>
 </div>
@@ -274,7 +278,81 @@ body.sbopen{padding-bottom:190px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" onerror="window.__noSupa=1"></script>
 
 <script>
-{
+/* zajedničko: crtanje slike rasporeda i link (radi i u aplikaciji i u prikazu preko linka) */
+window.RS=(()=>{
+const COL={bg:'#ffffff',floor:'#fbfaf7',board:'#22313b',wood:'#c68a52',seat:'#ffffff',line:'#d5dbe0',ink:'#1b2329',mut:'#5d6b75',win:'#9fd3f0'};
+function grid(sp){const mx=Math.max(...sp.colRows),L=[];for(let r=0;r<mx;r++)for(let k=0;k<sp.cols;k++){const ok=sp.align==='back'?r>=mx-sp.colRows[k]:r<sp.colRows[k];if(ok)L.push({r,k})}return{mx,L}}
+function rr(x,c,y,w,h,r){x.beginPath();x.moveTo(c+r,y);x.arcTo(c+w,y,c+w,y+h,r);x.arcTo(c+w,y+h,c,y+h,r);x.arcTo(c,y+h,c,y,r);x.arcTo(c,y,c+w,y,r);x.closePath()}
+function wrap(x,t,w){const ws=String(t).split(/\s+/),out=[];let cur='';for(const v of ws){const n=cur?cur+' '+v:v;if(x.measureText(n).width<=w||!cur)cur=n;else{out.push(cur);cur=v}}if(cur)out.push(cur);return out}
+function draw(sp){
+  const S=2,SW=150,SH=58,SG=6,DP=6,CG=36,RG=18,LW=74,M=28,HH=sp.sub?64:44,KH=78,CLH=28,WS=22;
+  const {mx,L}=grid(sp),per=sp.per,dW=per*SW+(per-1)*SG+2*DP,dH=SH+2*DP,gW=sp.cols*dW+(sp.cols-1)*CG,gH=mx*dH+(mx-1)*RG;
+  const fl=sp.view==='down',roomW=WS*2+LW+gW+74,roomH=KH+CLH+gH+40,W=M*2+roomW,H=M*2+HH+roomH+22;
+  const cv=document.createElement('canvas');cv.width=W*S;cv.height=H*S;const x=cv.getContext('2d');x.scale(S,S);
+  const F='"Atkinson Hyperlegible",Arial,sans-serif';
+  x.fillStyle=COL.bg;x.fillRect(0,0,W,H);
+  x.fillStyle=COL.ink;x.font='700 24px '+F;x.textBaseline='top';x.fillText(sp.n||'Raspored sedenja',M,M);
+  if(sp.sub){x.fillStyle=COL.mut;x.font='400 16px '+F;x.fillText(sp.sub,M,M+32)}
+  const rx=M,ry=M+HH;x.fillStyle=COL.floor;rr(x,rx,ry,roomW,roomH,14);x.fill();x.lineWidth=5;x.strokeStyle=COL.board;x.stroke();
+  const gx=rx+WS+LW+10,gy0=ry+20+(fl?CLH:KH+CLH);
+  // tabla i katedra
+  const kt=fl?{l:'r',r:'l',c:'c'}[sp.kat]:sp.kat,kw=130,kh=34,kx=kt==='l'?gx:kt==='r'?gx+gW-kw:gx+(gW-kw)/2;
+  const by=fl?ry+roomH-22:ry+16,ky=fl?by-14-kh:by+14;
+  x.fillStyle=COL.board;rr(x,gx+gW*0.2,by,gW*0.6,8,3);x.fill();
+  x.fillStyle=COL.wood;rr(x,kx,ky,kw,kh,8);x.fill();x.fillStyle='#fff';x.font='700 16px '+F;x.textAlign='center';x.textBaseline='middle';x.fillText('Katedra',kx+kw/2,ky+kh/2);
+  // prozori
+  const wn=fl?{L:'R',R:'L',B:'T'}[sp.win]:sp.win;x.fillStyle=COL.win;x.strokeStyle=COL.board;x.lineWidth=2;
+  const segs=5;for(let i=0;i<segs;i++){if(wn==='L'||wn==='R'){const h=(roomH-160)/segs,yy=ry+80+i*h,xx=wn==='L'?rx-4:rx+roomW-8;x.fillRect(xx,yy+3,12,h-6);x.strokeRect(xx,yy+3,12,h-6)}else{const w=(roomW-220)/segs,xx=rx+110+i*w,yy=wn==='T'?ry-4:ry+roomH-8;x.fillRect(xx+3,yy,w-6,12);x.strokeRect(xx+3,yy,w-6,12)}}
+  x.fillStyle=COL.mut;x.font='400 13px '+F;
+  if(wn==='L'||wn==='R'){x.save();x.translate(wn==='L'?rx+16:rx+roomW-16,ry+roomH/2);x.rotate(wn==='L'?-Math.PI/2:Math.PI/2);x.fillText('Prozori',0,0);x.restore()}else x.fillText('Prozori',rx+roomW/2,wn==='T'?ry+18:ry+roomH-18);
+  // ulaz
+  const FD={'L-F':'R-B','L-B':'R-F','R-F':'L-B','R-B':'L-F','B-L':'T-R','B-R':'T-L'},dk=fl?FD[sp.door]:sp.door;
+  const P={'L-F':[rx,ry+70,0,56,rx+30,ry+98],'L-B':[rx,ry+roomH-70,0,56,rx+30,ry+roomH-42],'R-F':[rx+roomW,ry+70,0,56,rx+roomW-30,ry+98],'R-B':[rx+roomW,ry+roomH-70,0,56,rx+roomW-30,ry+roomH-42],
+    'B-L':[rx+24,ry+roomH,56,0,rx+52,ry+roomH-18],'B-R':[rx+roomW-80,ry+roomH,56,0,rx+roomW-52,ry+roomH-18],'T-L':[rx+24,ry,56,0,rx+52,ry+18],'T-R':[rx+roomW-80,ry,56,0,rx+roomW-52,ry+18]}[dk];
+  if(P){x.strokeStyle=COL.floor;x.lineWidth=8;x.beginPath();x.moveTo(P[0],P[1]);x.lineTo(P[0]+P[2],P[1]+P[3]);x.stroke();x.strokeStyle=COL.wood;x.lineWidth=3;x.beginPath();x.moveTo(P[0],P[1]);x.lineTo(P[0]+P[2],P[1]+P[3]);x.stroke();x.fillStyle=COL.wood;x.font='700 13px '+F;x.fillText('Ulaz',P[4],P[5])}
+  // oznake kolona i redova
+  x.fillStyle=COL.mut;x.font='700 14px '+F;
+  for(let cx=0;cx<sp.cols;cx++){const k=fl?sp.cols-1-cx:cx;x.fillText('Kolona '+(k+1),gx+cx*(dW+CG)+dW/2,fl?gy0+gH+16:gy0-16)}
+  x.textAlign='right';for(let y=0;y<mx;y++){const r=fl?mx-1-y:y;x.fillText((r+1)+'. red',gx-12,gy0+y*(dH+RG)+dH/2)}
+  // klupe
+  L.forEach((d,di)=>{const cx=fl?sp.cols-1-d.k:d.k,yy=fl?mx-1-d.r:d.r,X=gx+cx*(dW+CG),Y=gy0+yy*(dH+RG);
+    x.fillStyle='rgba(0,0,0,.14)';rr(x,X,Y+4,dW,dH,10);x.fill();x.fillStyle=COL.wood;rr(x,X,Y,dW,dH,10);x.fill();
+    for(let q=0;q<per;q++){const p=fl?per-1-q:q,nm=sp.s[di*per+p],SX=X+DP+q*(SW+SG),SY=Y+DP;
+      if(nm){x.fillStyle=COL.seat;rr(x,SX,SY,SW,SH,7);x.fill();x.fillStyle=COL.ink;let fs=16,lines;do{x.font='700 '+fs+'px '+F;lines=wrap(x,nm,SW-14);fs--}while((lines.length>2||lines.some(l=>x.measureText(l).width>SW-12))&&fs>11);
+        x.textAlign='left';lines=lines.slice(0,2);lines.forEach((l,i)=>x.fillText(l,SX+8,SY+SH/2+(i-(lines.length-1)/2)*(fs+4)))}
+      else{x.strokeStyle='rgba(255,255,255,.7)';x.setLineDash([5,4]);x.lineWidth=2;rr(x,SX+1,SY+1,SW-2,SH-2,7);x.stroke();x.setLineDash([]);x.fillStyle='#fff';x.font='400 13px '+F;x.textAlign='center';x.fillText('slobodno',SX+SW/2,SY+SH/2)}}});
+  x.textAlign='right';x.fillStyle=COL.mut;x.font='400 12px '+F;x.fillText('programsedu.github.io/rasporedsed',W-M,H-M/2-4);
+  return cv;
+}
+const b64u=b=>{let s='';for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const ub64=t=>{t=t.replace(/-/g,'+').replace(/_/g,'/');while(t.length%4)t+='=';const s=atob(t),b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);return b};
+async function enc(sp){const raw=new TextEncoder().encode(JSON.stringify(sp));
+  if(window.CompressionStream){try{const z=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());return 'z'+b64u(z)}catch(e){}}return 'j'+b64u(raw)}
+async function dec(t){const b=ub64(t.slice(1));let raw=b;if(t[0]==='z')raw=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());return JSON.parse(new TextDecoder().decode(raw))}
+const blobOf=cv=>new Promise(r=>cv.toBlob(r,'image/png'));
+async function copyImg(cv){if(!navigator.clipboard||!window.ClipboardItem)throw new Error('noclip');const p=blobOf(cv);await navigator.clipboard.write([new ClipboardItem({'image/png':p})])}
+async function shareImg(cv,name){const b=await blobOf(cv),f=new File([b],(name||'raspored')+'.png',{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Raspored sedenja'});return 'shared'}
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=f.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);return 'downloaded'}
+return{draw,enc,dec,copyImg,shareImg};
+})();
+</script>
+<script>
+/* prikaz rasporeda preko linka (samo za gledanje, ne dira podatke u pregledaču) */
+if(/^#r=/.test(location.hash)){window.__view=true;(async()=>{
+  const W=document.querySelector('.wrap');W.innerHTML='<p>Učitavanje rasporeda…</p>';document.querySelectorAll('.selbar,#ov').forEach(e=>e.remove());
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  try{const sp=await RS.dec(location.hash.slice(3));const cv=RS.draw(sp);cv.style.cssText='width:100%;height:auto;max-width:'+(cv.width/2)+'px;border-radius:12px;display:block';
+    W.innerHTML=`<header><div><h1>Raspored sedenja</h1><div class="sub">Prikaz samo za gledanje</div></div><div class="bar"><button class="btn go" id="vC">Kopiraj sliku</button><button class="btn" id="vS">Podeli / sačuvaj sliku</button><a class="btn" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit" href="${esc(location.pathname)}">Otvori aplikaciju</a></div></header><div class="scroll" id="vI"></div>`;
+    document.getElementById('vI').appendChild(cv);document.title='Raspored – '+(sp.n||'');
+    const t=document.getElementById('toast'),msg=m=>{t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2000)};
+    document.getElementById('vC').onclick=async()=>{try{await RS.copyImg(cv);msg('Slika je kopirana – nalepi je gde želiš')}catch(e){msg('Kopiranje slike ovde ne radi – koristi „Podeli / sačuvaj sliku“')}};
+    document.getElementById('vS').onclick=async()=>{try{const r=await RS.shareImg(cv,'raspored');if(r==='downloaded')msg('Slika je sačuvana')}catch(e){}};
+  }catch(e){W.innerHTML='<h1>Raspored sedenja</h1><p class="warn">Link nije ispravan ili je nepotpun. Zatraži novi link.</p><p><a href="'+esc(location.pathname)+'">Otvori aplikaciju</a></p>'}
+})();addEventListener('hashchange',()=>location.reload())}
+</script>
+<script>
+if(!window.__view){
 const K='raspored-sedenja-v1';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -640,6 +718,20 @@ $('copy').onclick=()=>{
   const fb=()=>{const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');ok()}catch(e){toast('Kopiranje nije uspelo')}ta.remove()};
   try{navigator.clipboard.writeText(t).then(ok,fb)}catch(e){fb()}
 };
+function shareSpec(c){
+  const m=byId(c),act=activeSaved(c),same=act&&JSON.stringify(act.seats)===JSON.stringify(c.seats);
+  const sub=same?`${act.name} · važi od ${fmt(act.from)}${act.to?' do '+fmt(act.to):''}`:`Stanje na dan ${fmt(today())}`;
+  return{v:1,n:c.name,sub,cols:c.cols,colRows:c.colRows.slice(),per:c.per,align:c.align,view:c.view,kat:c.kat,win:c.win,door:c.door,s:c.seats.map(id=>id&&m[id]?m[id].name:null)};
+}
+$('imgCopy').onclick=async()=>{const cv=RS.draw(shareSpec(cur()));try{await RS.copyImg(cv);toast('Slika je kopirana – nalepi je (Ctrl+V) gde želiš')}catch(e){toast(window.self!==window.top?'Ovde kopiranje slike ne radi – otvori programsedu.github.io/rasporedsed':'Kopiranje slike ne radi u ovom pregledaču – koristi „Podeli sliku“')}};
+$('imgShare').onclick=async()=>{if(window.self!==window.top&&!(navigator.canShare)){toast('Otvori programsedu.github.io/rasporedsed da podeliš sliku');return}
+  const c=cur();try{const r=await RS.shareImg(RS.draw(shareSpec(c)),'raspored-'+today());if(r==='downloaded')toast('Slika je sačuvana u preuzimanja')}catch(e){if(e&&e.name!=='AbortError')toast('Deljenje nije uspelo')}};
+async function linkOf(){const base=location.origin.includes('github.io')?location.origin+location.pathname:'https://programsedu.github.io/rasporedsed/';return base+'#r='+await RS.enc(shareSpec(cur()))}
+$('linkCopy').onclick=async()=>{const u=await linkOf();const ok=()=>toast('Link je kopiran – pošalji ga (prikazuje raspored samo za gledanje)');
+  const fb=()=>{const ta=document.createElement('textarea');ta.value=u;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');ok()}catch(e){toast('Kopiranje nije uspelo')}ta.remove()};
+  try{await navigator.clipboard.writeText(u);ok()}catch(e){fb()}};
+if(navigator.share)$('linkShare').hidden=false;
+$('linkShare').onclick=async()=>{try{await navigator.share({title:'Raspored sedenja',url:await linkOf()})}catch(e){}};
 $('fs').onclick=()=>{try{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();p&&p.catch&&p.catch(()=>toast('Ceo ekran nije dostupan ovde'))}catch(e){toast('Ceo ekran nije dostupan ovde')}};
 // ---------- čuvanje na internetu (Supabase, isti nalog kao Kviz arena) ----------
 const SUPA_URL='https://dyipdqzqohthcqntnjxo.supabase.co',SUPA_KEY='sb_publishable_MOSY_R7eN5TArQR1y82Ovg_VW3i8Nqu',TB='raspored_sedenja';
