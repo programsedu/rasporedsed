@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Raspored sedenja</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: mirna, praktična učionička alatka; čitljiva i na projektoru
+   IDEA: tlocrt učionice gledan odozgo – tabla, katedra, klupe, prozori, vrata
+   PICTURE: sama učionica sa klupama je slika; zamrznuti učenici su „zaleđeni“ ledenoplavo
+   COLOUR and TYPE: tamna tabla #22313b, drvo klupa #c68a52, led #38bdf8; Atkinson Hyperlegible
+   LAYOUT: naslov i kontrole u jednom redu, učionica ispod preko cele širine, podešavanja u panelu */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f3,#14191d);--floor:light-dark(#fbfaf7,#1c2328);--ink:light-dark(#1b2329,#e7ecef);--mut:light-dark(#5d6b75,#93a2ad);
+--board:light-dark(#22313b,#0e1519);--wood:light-dark(#c68a52,#8a5a31);--card:light-dark(#fff,#273138);--line:light-dark(#d5dbe0,#33404a);
+--ice:light-dark(#0284c7,#38bdf8);--icebg:light-dark(#e0f2fe,#0c3549);--win:light-dark(#9fd3f0,#2d6f93);--sel:light-dark(#f59e0b,#fbbf24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(16px,3vw,36px) max(4vw,14px)}
+header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;margin-bottom:16px}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.05;margin:0;text-wrap:balance}
+.sub{color:var(--mut);font-size:14px;margin-top:4px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,input,textarea{font:inherit;color:inherit}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--mut)}.btn:disabled{opacity:.45;cursor:default}
+.go{background:var(--board);color:#fff;border-color:var(--board);font-weight:700;font-size:17px;padding:0 22px}
+:root:not([data-theme=light]) .go{background:var(--ice);border-color:var(--ice);color:#04202f}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]) .go{background:var(--board);border-color:var(--board);color:#fff}}
+select,input[type=text],input[type=number]{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:16px}
+:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+.scroll{overflow-x:auto;border-radius:16px}
+.room{--sh:62px;position:relative;background:var(--floor);border:6px solid var(--board);border-radius:16px;padding:18px 50px 60px;min-width:fit-content;margin:0 auto}
+.win{position:absolute;display:flex;gap:10px}
+.win i{flex:1;background:var(--win);border:2px solid var(--board);border-radius:2px}
+.win.L,.win.R{top:70px;bottom:80px;width:14px;flex-direction:column}.win.L{left:-6px}.win.R{right:-6px}
+.win.B{bottom:-6px;left:110px;right:110px;height:14px}
+.winlbl{position:absolute;font-size:13px;color:var(--mut);white-space:nowrap}
+.winlbl.L{left:20px;top:50%;transform:translate(-50%,-50%) rotate(-90deg)}
+.winlbl.R{right:20px;top:50%;transform:translate(50%,-50%) rotate(90deg)}
+.winlbl.B{bottom:14px;left:50%;transform:translateX(-50%)}
+.front{display:flex;flex-direction:column;align-items:center;gap:10px;margin-bottom:14px}
+.front.l{align-items:flex-start}.front.r{align-items:flex-end}.front .board{align-self:center}
+.ch{height:22px;margin-bottom:-12px;text-align:center;font-size:14px;font-weight:700;color:var(--mut);white-space:nowrap}
+.rl{height:calc(var(--sh) + 12px);display:flex;align-items:center;justify-content:flex-end;font-size:14px;font-weight:700;color:var(--mut);white-space:nowrap}
+.rlc{margin-right:calc(14px - clamp(20px,3vw,40px))}
+.sp{height:calc(var(--sh) + 12px)}
+.room.flip{display:flex;flex-direction:column-reverse;padding-top:60px;padding-bottom:18px}
+.flip .front{flex-direction:column-reverse;margin:14px 0 0}
+.flip .grid{flex-direction:row-reverse}.flip .col{flex-direction:column-reverse}.flip .desk{flex-direction:row-reverse}
+.flip .ch{margin:-12px 0 0}.flip .rlc{margin-right:0;margin-left:calc(14px - clamp(20px,3vw,40px))}.flip .rl{justify-content:flex-start}
+.win.T{top:-6px;left:110px;right:110px;height:14px}.winlbl.T{top:14px;left:50%;transform:translateX(-50%)}
+.lay{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}.lay select{width:100%}
+@media(max-width:420px){.lay{grid-template-columns:minmax(0,1fr)}}
+.board{width:min(60%,420px);height:12px;background:var(--board);border-radius:3px}
+.kat{background:var(--wood);color:#fff;font-weight:700;padding:10px 34px;border-radius:8px;box-shadow:0 3px 0 rgba(0,0,0,.18)}
+.grid{display:flex;gap:clamp(20px,3vw,40px);justify-content:center;align-items:flex-start}.col{display:flex;flex-direction:column;gap:22px}
+.colset{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}.colset>div{flex:0 1 100px}.colset input{width:100%}
+.desk{display:flex;gap:6px;padding:6px;background:var(--wood);border-radius:10px;box-shadow:0 4px 0 rgba(0,0,0,.16)}
+.seat{position:relative;width:clamp(96px,11vw,136px);height:var(--sh)}
+.nm{width:100%;height:100%;border:2px solid transparent;border-radius:7px;background:var(--card);cursor:pointer;padding:4px 22px 4px 8px;font-size:15px;font-weight:700;line-height:1.15;text-align:left;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:break-word;hyphens:auto}
+.nm.empty{background:transparent;border:2px dashed rgba(255,255,255,.65);color:#fff;font-weight:400;font-size:13px;text-align:center;padding:4px}
+.lk{position:absolute;top:3px;right:3px;width:26px;height:26px;border:0;border-radius:6px;background:transparent;color:var(--mut);cursor:pointer;display:grid;place-items:center;padding:0}
+.lk::after{content:"";position:absolute;inset:-9px}
+.seat.frozen .nm{background:var(--icebg);border-color:var(--ice);color:var(--ink)}
+.seat.frozen .lk{color:var(--ice)}
+.seat.sel .nm{border-color:var(--sel);box-shadow:0 0 0 3px var(--sel)}
+.seat.spin .nm{transform:scale(.96)}
+.nm{transition:transform .15s}
+.door{position:absolute;background:var(--floor)}
+.doorlbl{position:absolute;font-size:13px;font-weight:700;color:var(--wood);white-space:nowrap}
+.info{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin:14px 0 6px;color:var(--mut);font-size:14px}
+.info b{color:var(--ink)}
+.warn{background:light-dark(#fff4e0,#3a2a0c);border:1px solid var(--sel);border-radius:10px;padding:10px 14px;margin-top:10px;font-size:15px}
+.hint{font-size:14px;color:var(--mut);margin:6px 0 0}
+details{margin-top:22px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+summary{cursor:pointer;padding:14px 18px;font-weight:700;min-height:44px}
+.panel{padding:0 18px 18px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:22px}
+textarea{width:100%;min-height:260px;border-radius:10px;border:1px solid var(--line);background:var(--floor);padding:10px;font-size:16px;resize:vertical}
+label{display:block;font-size:14px;color:var(--mut);margin:0 0 4px}
+.row{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px}.row>div{flex:1 1 110px}
+.row input{width:100%}
+.chk{display:flex;gap:10px;align-items:center;font-size:15px;color:var(--ink);min-height:44px}
+.chk input{width:20px;height:20px}
+.nm.long{font-size:13px;-webkit-line-clamp:3}
+.g{position:absolute;right:6px;bottom:3px;font-size:17px;font-weight:700;line-height:1;pointer-events:none}
+.g.m{color:light-dark(#1d4ed8,#93c5fd)}.g.z{color:light-dark(#be185d,#f9a8d4)}
+.nm{padding-bottom:14px}
+.mix{display:flex;gap:10px;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer;white-space:nowrap}
+.mix input{width:20px;height:20px}
+.stu{margin-top:22px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.stu h2{font-size:22px;margin:0 0 12px}
+.addf{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.addf input[type=text]{flex:1 1 220px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg label{margin:0;display:flex;align-items:center;gap:6px;min-height:42px;padding:0 14px;cursor:pointer;color:var(--ink);font-size:15px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){background:var(--board);color:#fff}
+.seg label:has(input:focus-visible){outline:3px solid var(--sel);outline-offset:-3px}
+.list{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;padding:0;list-style:none}
+.list li{display:flex;align-items:center;border:1px solid var(--line);border-radius:999px;background:var(--floor);padding-left:4px}
+.list button{border:0;background:transparent;cursor:pointer;min-height:36px;min-width:36px;border-radius:999px;font-size:15px}
+.list .gb{font-weight:700;font-size:16px}
+.list .gb.m{color:light-dark(#1d4ed8,#93c5fd)}.list .gb.z{color:light-dark(#be185d,#f9a8d4)}.list .gb.u{color:var(--sel)}
+.list .x{color:var(--mut);font-size:20px}
+.list .nmb{padding:0 6px;font-weight:400;cursor:text}.list .nmb:hover{text-decoration:underline dotted}
+.list input{min-height:36px;border-radius:8px;border:1px solid var(--sel);background:var(--card);padding:0 8px;font-size:16px;width:12em}
+.list span{padding:0 2px 0 2px}
+.empty-l{color:var(--mut);font-size:15px;margin-top:12px}
+.sv{margin-top:22px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.sv h2{font-size:22px;margin:0 0 12px}
+.svf{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:flex-start}.svf>button{margin-top:25px}
+.svf>div{flex:1 1 200px}.svf>div.d{flex:0 1 auto}.svf input{width:100%}
+.dt{display:inline-flex;gap:4px;align-items:center}
+.dp{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 12px;cursor:pointer;gap:8px;white-space:nowrap;font-size:16px}
+.dp:hover{border-color:var(--mut)}.dp.none{color:var(--mut)}.dp svg{flex:none;opacity:.7}
+.cal{position:fixed;z-index:40;width:300px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.28);padding:10px}
+.cal[hidden]{display:none}
+.calh{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+.calh b{font-size:17px}
+.calh button,.calf button{min-height:38px;min-width:38px;border-radius:8px;border:1px solid var(--line);background:var(--floor);cursor:pointer;font-size:15px}
+.calg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
+.calg span{font-size:12px;color:var(--mut);padding:4px 0}
+.calg button{height:38px;border:0;border-radius:8px;background:transparent;cursor:pointer;font-size:15px}
+.calg button:hover{background:var(--line)}
+.calg button.wk{color:var(--mut)}
+.calg button.td{box-shadow:inset 0 0 0 2px var(--ice)}
+.calg button.on{background:var(--board);color:#fff;font-weight:700}
+:root:not([data-theme=light]) .calg button.on{background:var(--ice);color:#04202f}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]) .calg button.on{background:var(--board);color:#fff}}
+.calf{display:flex;gap:6px;margin-top:8px}.calf button{flex:1}
+.svl{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:8px}
+.svl li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--floor)}
+.svl li.now{border-color:var(--ice);box-shadow:inset 4px 0 0 var(--ice)}
+.svl .nmi{flex:1 1 180px;font-weight:700}.svl .dt{flex:0 1 auto}
+.bdg{font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap;background:var(--line);color:var(--ink)}
+.bdg.now{background:var(--ice);color:light-dark(#fff,#04202f)}.bdg.next{background:var(--sel);color:#2a1a00}
+.svl .btn{min-height:40px;padding:0 12px}
+.today{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--icebg);border:1px solid var(--ice);border-radius:10px;padding:8px 8px 8px 14px;margin-top:10px}
+.selbar{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);width:min(700px,calc(100% - 24px));background:var(--card);border:2px solid var(--sel);border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.25);z-index:20}
+.selbar[hidden]{display:none}
+.sbh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.sbh b{font-size:17px}
+.sbr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sbr select{flex:1 1 240px}
+.sbr .btn.on{background:var(--ice);border-color:var(--ice);color:light-dark(#fff,#04202f)}
+body.sbopen{padding-bottom:190px}
+.seat.over .nm{border-color:var(--sel);border-style:dashed}
+.seat[draggable=true] .nm{cursor:grab}
+.remind{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:light-dark(#fff4e0,#3a2a0c);border:2px solid var(--sel);border-radius:12px;padding:10px 10px 10px 16px;margin-bottom:14px;font-size:16px}
+.remind .bar{gap:6px}
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.quick button{min-height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:14px}
+.svl .lb{font-size:14px;color:var(--mut)}
+.bdg.exp{background:light-dark(#fde2e2,#4a1d1d);color:light-dark(#9b1c1c,#fca5a5)}
+.cloud{display:inline-flex;align-items:center;gap:8px}.cloud svg{flex:none}
+.cloud.ok{border-color:var(--ice)}.cloud.err{border-color:#dc2626}
+.ov{position:fixed;inset:0;background:rgba(10,15,20,.55);z-index:50;display:grid;place-items:center;padding:16px}
+.ov[hidden]{display:none}
+.md{background:var(--card);color:var(--ink);border-radius:16px;padding:20px;width:min(440px,100%);box-shadow:0 20px 60px rgba(0,0,0,.35);max-height:calc(100vh - 32px);overflow:auto}
+.md h2{margin:0 0 6px;font-size:22px}.md p{margin:6px 0 12px}
+.md label{margin-top:10px}.md input{width:100%}
+.md .bar{margin-top:14px}
+.md .cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:12px 0}
+.md .cmp div{border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px}
+.md .cmp b{display:block;font-size:15px;margin-bottom:4px}
+.toast{position:fixed;left:50%;top:16px;z-index:30;transform:translateX(-50%);background:var(--board);color:#fff;padding:10px 18px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media(max-width:700px){.panel{grid-template-columns:minmax(0,1fr)}.seat{width:100px}.room{--sh:60px;padding:14px 40px 56px}.nm,.nm.long{font-size:12.5px;-webkit-line-clamp:3;padding-right:18px}}
+@media(prefers-reduced-motion:reduce){.nm{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div><h1>Raspored sedenja</h1><div class="sub" id="sub"></div></div>
+  <div class="bar">
+    <select id="cls" aria-label="Odeljenje"></select>
+    <label class="mix"><input type="checkbox" id="mixed"> Dečak sa devojčicom</label>
+    <label class="mix"><input type="checkbox" id="norep"> Bez ponavljanja parova</label>
+    <button class="btn go" id="go">Rasporedi nasumično</button>
+    <button class="btn" id="undo" disabled>Vrati</button>
+    <button class="btn cloud" id="cloudBtn" type="button"></button>
+  </div>
+</header>
+
+<div id="remind"></div>
+<div class="scroll"><div class="room" id="room"></div></div>
+<div class="selbar" id="selBar" hidden role="dialog" aria-label="Izabrano mesto">
+  <div class="sbh"><b id="sbPos"></b><button class="btn" id="sbClose">Gotovo</button></div>
+  <div class="sbr"><label for="sbWho" style="margin:0;color:var(--ink)">Ko sedi ovde:</label><select id="sbWho"></select><button class="btn" id="sbLock"></button></div>
+  <p class="hint">Možeš i da klikneš na drugo mesto u učionici – ta dva mesta se zamene. Na računaru učenika možeš i da prevučeš mišem.</p>
+</div>
+
+<div class="info" id="info"></div>
+<p class="hint">Klikni na mesto u učionici: dole se otvara panel gde biraš ko sedi tu i možeš da ga zamrzneš – zamrznut učenik ostaje na mestu pri nasumičnom raspoređivanju. Klik na dva mesta zaredom ih zameni, a katanac zamrzava odmah. Uključi „Dečak sa devojčicom“ da u svakoj klupi sede dečak i devojčica. „Bez ponavljanja parova“ pamti ko je već sedeo zajedno i pri svakom novom rasporedu pravi nove parove.</p>
+<div id="warn"></div><div id="todayBox"></div>
+<div class="bar" style="margin-top:12px">
+  <button class="btn" id="unfreeze">Odmrzni sve</button>
+  <button class="btn" id="clrPairs">Obriši istoriju parova</button>
+  <button class="btn" id="copy">Kopiraj raspored kao tekst</button>
+  <button class="btn" id="fs">Ceo ekran</button>
+</div>
+
+<section class="sv">
+  <h2>Sačuvani rasporedi</h2>
+  <form class="svf" id="svf">
+    <div><label for="svName">Naziv rasporeda</label><input type="text" id="svName" placeholder="npr. Raspored za decembar" autocomplete="off"></div>
+    <div class="d"><label>Važi od</label><span class="dt" id="svDate"></span></div>
+    <div class="d"><label>Važi do</label><span class="dt" id="svTo"></span>
+      <div class="quick"><button type="button" data-q="this">Ovaj petak</button><button type="button" data-q="next">Sledeći petak</button><button type="button" data-q="none">Bez kraja</button></div></div>
+    <button class="btn go" type="submit">Sačuvaj trenutni raspored</button>
+  </form>
+  <p class="hint">Sačuvaj raspored koji važi sada, ili napravi sledeći raspored i sačuvaj ga sa datumom od kog počinje. Kad raspored ističe, na vrhu se pojavi podsetnik, a „Podsetnik u kalendar“ ga dodaje i u kalendar na telefonu ili računaru. Naziv i datum možeš kasnije da menjaš u spisku.</p>
+  <ul class="svl" id="svl"></ul>
+  <p class="empty-l" id="svEmpty" hidden>Još nema sačuvanih rasporeda.</p>
+</section>
+
+<section class="stu">
+  <h2>Učenici</h2>
+  <form class="addf" id="addf">
+    <input type="text" id="sname" placeholder="Ime i prezime učenika" aria-label="Ime i prezime učenika" autocomplete="off">
+    <div class="seg" role="radiogroup" aria-label="Pol">
+      <label><input type="radio" name="sg" value="m" checked> ♂ Dečak</label>
+      <label><input type="radio" name="sg" value="z"> ♀ Devojčica</label>
+    </div>
+    <button class="btn go" type="submit">Dodaj učenika</button>
+  </form>
+  <p class="hint">Novi učenik seda na prvo slobodno mesto. Klik na ime u spisku menja ime, klik na ♂/♀ menja pol, × uklanja učenika.</p>
+  <p class="hint" id="sampleNote"></p>
+  <ul class="list" id="list"></ul>
+  <p class="empty-l" id="emptyl" hidden>Još nema učenika. Upiši ime iznad i klikni „Dodaj učenika“.</p>
+</section>
+
+<details id="set">
+  <summary>Učionica (katedra, prozori, ulaz), odeljenja i unos više imena</summary>
+  <div class="panel">
+    <div>
+      <label for="names">Nalepi više učenika – jedno ime po redu. Na kraj reda možeš dodati M ili Ž (npr. „Ana Petrović, Ž“ ili „Ана Петровић, Ж“). Ista imena se ne dodaju dva puta.</label>
+      <textarea id="names" spellcheck="false" placeholder="Ana Petrović, Ž&#10;Marko Jovanović, M"></textarea>
+      <div class="bar" style="margin-top:8px">
+        <button class="btn go" id="bulkAdd">Dodaj na spisak</button>
+        <button class="btn" id="bulkReplace">Zameni ceo spisak</button>
+      </div>
+    </div>
+    <div>
+      <p class="hint" style="margin:0 0 8px">Levo i desno se uvek računaju gledano iz klupa ka tabli.</p>
+      <div class="lay">
+        <div><label for="kat">Katedra</label><select id="kat"><option value="l">Napred levo</option><option value="c">Napred u sredini</option><option value="r">Napred desno</option></select></div>
+        <div><label for="winp">Prozori</label><select id="winp"><option value="L">Levi zid</option><option value="R">Desni zid</option><option value="B">Zadnji zid</option></select></div>
+        <div><label for="door">Ulaz</label><select id="door"><option value="L-F">Levi zid, napred</option><option value="L-B">Levi zid, pozadi</option><option value="R-F">Desni zid, napred</option><option value="R-B">Desni zid, pozadi</option><option value="B-L">Zadnji zid, levo</option><option value="B-R">Zadnji zid, desno</option></select></div>
+        <div><label for="align">Klupe su poravnate</label><select id="align"><option value="front">Uz tablu</option><option value="back">Uz zadnji zid</option></select></div>
+        <div><label for="view">Prikaz</label><select id="view"><option value="up">Katedra gore (pogled iz klupa)</option><option value="down">Katedra dole (pogled sa katedre)</option></select></div>
+      </div>
+      <div class="row">
+        <div><label for="cols">Broj kolona klupa</label><input type="number" id="cols" min="1" max="8"></div>
+        <div><label for="per">Mesta u klupi</label><input type="number" id="per" min="1" max="3"></div>
+      </div>
+      <label>Broj klupa u svakoj koloni (kolone su numerisane s leva na desno, gledano iz klupa ka tabli)</label>
+      <div class="colset" id="colset"></div>
+      <label class="chk"><input type="checkbox" id="back"> Prazna mesta ostavi u zadnjim klupama</label>
+      <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+      <label for="newName">Novo odeljenje</label>
+      <div class="bar"><input type="text" id="newName" placeholder="npr. I-3" style="flex:1"><button class="btn" id="add">Dodaj</button></div>
+      <label for="rename" style="margin-top:14px">Naziv ovog odeljenja</label>
+      <div class="bar"><input type="text" id="rename" style="flex:1"><button class="btn" id="del">Obriši odeljenje</button></div>
+    </div>
+  </div>
+</details>
+</div>
+<div class="toast" id="toast"></div>
+<div class="ov" id="ov" hidden><div class="md" role="dialog" aria-modal="true" id="md"></div></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" onerror="window.__noSupa=1"></script>
+
+<script>
+{
+const K='raspored-sedenja-v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SAMPLE=['Ana Petrović','Marko Jovanović','Jelena Nikolić','Stefan Ilić','Milica Đorđević','Nikola Pavlović','Teodora Marković','Luka Stojanović','Sara Popović','Lazar Živković','Katarina Lukić','Vuk Milošević','Mina Kostić','Filip Stanković','Anđela Ristić','Aleksa Todorović','Dunja Mitrović','Uroš Savić','Iva Simić','Pavle Obradović','Nina Radovanović','Đorđe Pešić','Lena Tomić','Ognjen Vasić'].map((n,i)=>({name:n,g:i%2?'m':'z'}));
+const GS={m:'♂',z:'♀'};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmt=d=>{const [y,m,dd]=String(d).split('-');return y&&m&&dd?`${+dd}. ${+m}. ${y}.`:''};
+const LAYK=['cols','colRows','per','kat','win','door','align','view'];
+function parseLine(l){const m=l.match(/^(.*?)[\s,;–-]+(m|ž|z|м|ж|muški|ženski|мушки|женски|dečak|devojčica|дечак|девојчица)\.?$/i);if(!m)return{name:l.replace(/[\s,;]+$/,''),g:''};const t=m[2].toLowerCase();return{name:m[1].trim(),g:/^(m|м|muški|мушки|dečak|дечак)$/.test(t)?'m':'z'}}
+const uid=()=>Math.random().toString(36).slice(2,9);
+const LOCK='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const OPEN='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".55"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>';
+
+function has(c,k,r,mx){return c.align==='back'?r>=mx-c.colRows[k]:r<c.colRows[k]}
+function desks(c){const L=[],mx=Math.max(...c.colRows);for(let r=0;r<mx;r++)for(let k=0;k<c.cols;k++)if(has(c,k,r,mx))L.push({r,k});return L}
+const DOOR={'L-F':['left:-6px;top:70px;width:16px;height:64px;border-right:3px solid var(--wood)','left:14px;top:92px'],
+ 'L-B':['left:-6px;bottom:12px;width:16px;height:64px;border-right:3px solid var(--wood)','left:14px;bottom:34px'],
+ 'R-F':['right:-6px;top:70px;width:16px;height:64px;border-left:3px solid var(--wood)','right:14px;top:92px'],
+ 'R-B':['right:-6px;bottom:12px;width:16px;height:64px;border-left:3px solid var(--wood)','right:14px;bottom:34px'],
+ 'B-L':['bottom:-6px;left:24px;width:64px;height:16px;border-top:3px solid var(--wood)','bottom:14px;left:40px'],
+ 'B-R':['bottom:-6px;right:24px;width:64px;height:16px;border-top:3px solid var(--wood)','bottom:14px;right:40px'],
+ 'T-L':['top:-6px;left:24px;width:64px;height:16px;border-bottom:3px solid var(--wood)','top:14px;left:40px'],
+ 'T-R':['top:-6px;right:24px;width:64px;height:16px;border-bottom:3px solid var(--wood)','top:14px;right:40px']};
+function mk(name,list,sample){const c={id:uid(),name,saved:[],pairs:{},noRepeat:true,kat:'c',win:'L',door:'R-B',colRows:[5,5,5],cols:3,per:2,back:false,mixed:false,sample:!!sample,students:list.map(s=>({id:uid(),name:s.name,g:s.g||''})),seats:[],locked:[]};fit(c);return c}
+function fit(c){
+  const n=desks(c).length*c.per,ids=new Set(c.students.map(s=>s.id));
+  const seats=(c.seats||[]).map(x=>ids.has(x)?x:null).slice(0,n);
+  while(seats.length<n)seats.push(null);
+  const placed=new Set(seats.filter(Boolean));
+  for(const s of c.students){if(placed.has(s.id))continue;const i=seats.indexOf(null);if(i<0)break;seats[i]=s.id;placed.add(s.id)}
+  c.seats=seats;c.locked=(c.locked||[]).filter(id=>placed.has(id));
+}
+let db=null;
+try{db=JSON.parse(localStorage.getItem(K))}catch(e){}
+if(!db||!Array.isArray(db.classes)||!db.classes.length){const c=mk('Moje odeljenje',SAMPLE,true);db={cur:c.id,classes:[c]}}
+for(const c of db.classes){if(!c.pairs||typeof c.pairs!=='object')c.pairs={};if(c.noRepeat===undefined)c.noRepeat=true;c.align=c.align||'front';c.view=c.view||'up';if(!Array.isArray(c.saved))c.saved=[];c.kat=c.kat||'c';c.win=c.win||'L';c.door=c.door||'R-B';if(!Array.isArray(c.colRows))c.colRows=Array(c.cols||3).fill(c.rows||5);delete c.rows}
+for(const c of db.classes)for(const s of c.students)if(s.g!=='m'&&s.g!=='z')s.g='';
+// Ranije verzije su ovde dodavale početno odeljenje; podaci se sada unose u aplikaciji i čuvaju u pregledaču/na nalogu.
+db.seed1=true;db.seed2=true;
+const store=()=>{try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}};
+const save=()=>{db.mt=Date.now();db.dirty=true;store();try{queueSync()}catch(e){}};
+const cur=()=>{const c=db.classes.find(c=>c.id===db.cur)||db.classes[0];if(!c.pairs||typeof c.pairs!=='object')c.pairs={};if(c.noRepeat===undefined)c.noRepeat=true;return c};
+let hist=[],sel=-1,busy=false;
+const byId=c=>Object.fromEntries(c.students.map(s=>[s.id,s]));
+
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),1800)}
+
+function seatHTML(c,i,m){
+  const id=c.seats[i],s=id&&m[id],fr=s&&c.locked.includes(id);
+  if(!s)return `<div class="seat${sel===i?' sel':''}" data-i="${i}" data-empty="1"><button class="nm empty" data-a="pick" aria-label="Slobodno mesto">slobodno</button></div>`;
+  return `<div class="seat${fr?' frozen':''}${sel===i?' sel':''}" data-i="${i}" draggable="true"><button class="nm${s.name.length>15?' long':''}" data-a="pick">${esc(s.name)}</button>${s.g?`<span class="g ${s.g}" aria-hidden="true">${GS[s.g]}</span>`:''}<button class="lk" data-a="lock" aria-label="${fr?'Odmrzni':'Zamrzni'} ${esc(s.name)}" aria-pressed="${fr}">${fr?LOCK:OPEN}</button></div>`;
+}
+function render(){
+  const c=cur(),m=byId(c);
+  $('cls').innerHTML=db.classes.map(k=>`<option value="${esc(k.id)}"${k.id===c.id?' selected':''}>${esc(k.name)}</option>`).join('');
+  const D=desks(c),mxr=Math.max(...c.colRows),idx={};D.forEach((d,di)=>idx[d.k+','+d.r]=di);
+  const cols=Array.from({length:c.cols},(_,k)=>{let h='';for(let r=0;r<mxr;r++){const di=idx[k+','+r];if(di==null){h+='<div class="sp"></div>';continue}let s='';for(let p=0;p<c.per;p++)s+=seatHTML(c,di*c.per+p,m);h+=`<div class="desk" title="Kolona ${k+1}, ${r+1}. red">${s}</div>`}return h});
+  const fl=c.view==='down',FD={'L-F':'R-B','L-B':'R-F','R-F':'L-B','R-B':'L-F','B-L':'T-R','B-R':'T-L'};
+  const dr=DOOR[fl?FD[c.door]:c.door]||DOOR['R-B'],wn=fl?{L:'R',R:'L',B:'T'}[c.win]:c.win,kt=fl?{l:'r',r:'l',c:'c'}[c.kat]:c.kat;
+  $('room').classList.toggle('flip',fl);
+  const dk=`<div class="col rlc" aria-hidden="true"><div class="ch"></div>${Array.from({length:mxr},(_,r)=>`<div class="rl">${r+1}. red</div>`).join('')}</div>`+cols.map((x,k)=>`<div class="col"><div class="ch">Kolona ${k+1}</div>${x}</div>`).join('');
+  $('room').innerHTML=`<div class="win ${wn}">${'<i></i>'.repeat(c.win==='B'?Math.max(3,Math.min(6,c.cols*2)):Math.max(3,Math.min(6,mxr)))}</div><span class="winlbl ${wn}">Prozori</span>
+    <div class="front ${kt}"><div class="board" title="Tabla"></div><div class="kat">Katedra</div></div>
+    <div class="grid">${dk}</div>
+    <div class="door" style="${dr[0]}"></div><span class="doorlbl" style="${dr[1]}">Ulaz</span>`;
+  renderSaved(c);renderSel(c);
+  $('align').value=c.align;$('view').value=c.view;
+  $('kat').value=c.kat;$('winp').value=c.win;$('door').value=c.door;
+  const seated=new Set(c.seats.filter(Boolean)),out=c.students.filter(s=>!seated.has(s.id));
+  const nb=c.students.filter(s=>s.g==='m').length,ng=c.students.filter(s=>s.g==='z').length,nu=c.students.length-nb-ng;
+  $('info').innerHTML=`<span><b>${c.students.length}</b> učenika</span><span><b>${nb}</b> dečaka</span><span><b>${ng}</b> devojčica</span><span><b>${c.seats.length}</b> mesta</span><span><b>${c.locked.length}</b> zamrznuto</span>`;
+  $('sub').textContent=c.name;
+  let w='';
+  if(out.length)w+=`<div class="warn">Nema dovoljno mesta za: <b>${out.map(s=>esc(s.name)).join(', ')}</b>. Dodaj klupe u podešavanjima.</div>`;
+  if(c.mixed&&c.per>1){
+    if(nu)w+=`<div class="warn">Za ${nu} ${nu===1?'učenika':'učenika'} nije označen pol (žuto ? u spisku) – klikni na znak da ga postaviš.</div>`;
+    if(Math.abs(nb-ng)>1)w+=`<div class="warn">Ima ${Math.abs(nb-ng)} ${nb>ng?'dečaka':'devojčica'} više, pa neće svi parovi moći da budu dečak–devojčica. Višak sedi zajedno ili sam.</div>`;
+  }
+  $('warn').innerHTML=w;
+  $('mixed').checked=!!c.mixed;$('norep').checked=!!c.noRepeat;
+  const np=Object.keys(c.pairs).length;$('clrPairs').textContent=np?`Obriši istoriju parova (${np})`:'Obriši istoriju parova';$('clrPairs').disabled=!np;
+  $('list').innerHTML=c.students.map(s=>`<li data-id="${esc(s.id)}"><button class="gb ${s.g||'u'}" data-a="g" aria-label="Promeni pol: ${esc(s.name)}">${s.g?GS[s.g]:'?'}</button><button class="nmb" data-a="ed" title="Klikni da promeniš ime">${esc(s.name)}</button><button class="x" data-a="rm" aria-label="Ukloni ${esc(s.name)}">×</button></li>`).join('')||'';
+  $('emptyl').hidden=c.students.length>0;
+  $('undo').disabled=!hist.length;$('unfreeze').disabled=!c.locked.length;
+  const cs=$('colset');if(cs.children.length!==c.colRows.length)cs.innerHTML=c.colRows.map((v,k)=>`<div><label for="cr${k}">Kolona ${k+1}</label><input type="number" id="cr${k}" data-k="${k}" min="0" max="12" value="${v}"></div>`).join('');
+  else c.colRows.forEach((v,k)=>{const el=$('cr'+k);if(el&&document.activeElement!==el)el.value=v});
+  $('cols').value=c.cols;$('per').value=c.per;$('back').checked=!!c.back;$('rename').value=c.name;
+  $('sampleNote').textContent=c.sample?'Ovo su primer-imena – zameni ih imenima svojih učenika.':'';
+}
+
+const MES=['januar','februar','mart','april','maj','jun','jul','avgust','septembar','oktobar','novembar','decembar'];
+const CALI='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+function dtLabel(v,opt){return v?fmtL(v):(opt?'bez kraja':'izaberi datum')}
+function dtHTML(v,f,opt){opt=opt||f==='to';return `<button type="button" class="dt dp${v?'':' none'}"${f?` data-f="${f}"`:''} data-v="${esc(v||'')}"${opt?' data-opt="1"':''} aria-haspopup="dialog" aria-label="Izaberi datum">${CALI}<span>${esc(dtLabel(v,opt))}</span></button>`}
+const pd=iso=>{const [y,m,d]=iso.split('-').map(Number);return new Date(y,m-1,d)};
+const iso=dt=>dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+const addD=(i,n)=>{const d=pd(i);d.setDate(d.getDate()+n);return iso(d)};
+const dDiff=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
+const thisFri=i=>{const w=(pd(i).getDay()+6)%7+1;return addD(i,5-w)};
+const nextFri=i=>addD(thisFri(i),7);
+const DAN=['nedelja','ponedeljak','utorak','sreda','četvrtak','petak','subota'];
+const fmtL=i=>DAN[pd(i).getDay()]+' '+fmt(i);
+const DANG=['nedelje','ponedeljka','utorka','srede','četvrtka','petka','subote'];const fmtG=i=>DANG[pd(i).getDay()]+' '+fmt(i);
+function dpOf(el){return el.classList.contains('dp')?el:el.querySelector('.dp')}
+function dtReadOpt(el){return dpOf(el).dataset.v||''}
+function setDt(el,v){const b=dpOf(el);b.dataset.v=v||'';b.classList.toggle('none',!v);b.querySelector('span').textContent=dtLabel(v,b.dataset.opt==='1')}
+function dtRead(el){return dpOf(el).dataset.v||null}
+{
+  const cal=document.createElement('div');cal.className='cal';cal.hidden=true;cal.setAttribute('role','dialog');cal.setAttribute('aria-label','Kalendar');document.body.appendChild(cal);
+  let tgt=null,vy=0,vm=0;
+  const draw=()=>{const sel=tgt.dataset.v,t=today(),first=new Date(vy,vm,1),off=(first.getDay()+6)%7,n=new Date(vy,vm+1,0).getDate();
+    let g='';['Po','Ut','Sr','Če','Pe','Su','Ne'].forEach(d=>g+=`<span>${d}</span>`);for(let i=0;i<off;i++)g+='<span></span>';
+    for(let d=1;d<=n;d++){const v=iso(new Date(vy,vm,d)),w=(off+d-1)%7;g+=`<button type="button" data-d="${v}" class="${w>4?'wk ':''}${v===t?'td ':''}${v===sel?'on':''}" aria-label="${fmtL(v)}">${d}</button>`}
+    cal.innerHTML=`<div class="calh"><button type="button" data-n="-1" aria-label="Prethodni mesec">‹</button><b>${MES[vm]} ${vy}.</b><button type="button" data-n="1" aria-label="Sledeći mesec">›</button></div><div class="calg">${g}</div><div class="calf"><button type="button" data-d="${t}">Danas</button>${tgt.dataset.opt==='1'?'<button type="button" data-d="">Bez kraja</button>':''}</div>`};
+  const place=()=>{const r=tgt.getBoundingClientRect(),w=300,h=cal.offsetHeight||360;let x=Math.min(Math.max(8,r.left),innerWidth-w-8),y=r.bottom+6;if(y+h>innerHeight-8)y=Math.max(8,r.top-h-6);cal.style.left=x+'px';cal.style.top=y+'px'};
+  const close=()=>{cal.hidden=true;if(tgt)tgt.setAttribute('aria-expanded','false');tgt=null};
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('.dp');
+    if(b){if(tgt===b){close();return}tgt=b;b.setAttribute('aria-expanded','true');const v=b.dataset.v||today();vy=+v.slice(0,4);vm=+v.slice(5,7)-1;draw();cal.hidden=false;place();(cal.querySelector('.on')||cal.querySelector('.td')||cal.querySelector('.calg button')).focus();return}
+    if(!tgt)return;
+    if(!cal.contains(e.target)){close();return}
+    const nb=e.target.closest('[data-n]');if(nb){vm+=+nb.dataset.n;if(vm<0){vm=11;vy--}if(vm>11){vm=0;vy++}draw();place();return}
+    const db=e.target.closest('[data-d]');if(db){const t0=tgt;setDt(t0,db.dataset.d);close();t0.focus();t0.dispatchEvent(new Event('change',{bubbles:true}))}
+  });
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tgt){const t0=tgt;close();t0.focus()}});
+  addEventListener('resize',()=>{if(tgt)place()});addEventListener('scroll',()=>{if(tgt)place()},true);
+}
+function sortedSaved(c){return c.saved.slice().sort((a,b)=>b.from.localeCompare(a.from)||b.created-a.created)}
+function activeSaved(c){const t=today();return sortedSaved(c).find(x=>x.from<=t&&(!x.to||x.to>=t))||null}
+function renderSaved(c){
+  const t=today(),act=activeSaved(c),L=sortedSaved(c);
+  $('svl').innerHTML=L.map(x=>{const st=x===act?'now':x.from>t?'next':x.to&&x.to<t?'exp':'old';
+    return `<li class="${st==='now'?'now':''}" data-id="${esc(x.id)}"><input type="text" class="nmi" data-f="name" value="${esc(x.name)}" aria-label="Naziv rasporeda"><span class="lb">od</span>${dtHTML(x.from,'from')}<span class="lb">do</span>${dtHTML(x.to||'','to')}
+    <span class="bdg ${st}">${st==='now'?'Važi sada':st==='next'?'Naredni':st==='exp'?'Istekao':'Raniji'}</span>
+    <button class="btn" data-a="load">Učitaj</button>${x.to?'<button class="btn" data-a="ics">Podsetnik u kalendar</button>':''}<button class="btn" data-a="over">Sačuvaj trenutni preko</button><button class="btn" data-a="del">Obriši</button></li>`}).join('');
+  $('svEmpty').hidden=L.length>0;
+  const tb=$('todayBox');
+  if(act&&JSON.stringify(act.seats)!==JSON.stringify(c.seats))tb.innerHTML=`<div class="today"><span>Danas važi raspored <b>${esc(act.name)}</b> (od ${fmt(act.from)}), a u učionici je prikazan drugi.</span><button class="btn" id="loadAct">Učitaj raspored koji važi danas</button></div>`;
+  else tb.innerHTML='';
+  if(!$('svDate').children.length){$('svDate').innerHTML=dtHTML(t,'');$('svTo').innerHTML=dtHTML(nextFri(t),'',true)}
+  renderRemind(c,act,L,t);
+}
+function renderRemind(c,act,L,t){
+  const box=$('remind'),fut=L.filter(x=>x.from>t).sort((a,b)=>a.from.localeCompare(b.from))[0];
+  const nextTxt=fut?` Sledeći raspored <b>${esc(fut.name)}</b> je spreman – počinje ${fmtL(fut.from)}.`:' Rasporedi učenike nasumično i sačuvaj novi raspored.';
+  let msg='';
+  if(act&&act.to){const left=dDiff(t,act.to);
+    if(left<=2)msg=`Raspored <b>${esc(act.name)}</b> ${left===0?'važi još samo danas':left===1?'ističe sutra ('+fmtL(act.to)+')':'ističe prekosutra ('+fmtL(act.to)+')'}.`+nextTxt;}
+  else if(!act){const ex=L.filter(x=>x.to&&x.to<t).sort((a,b)=>b.to.localeCompare(a.to))[0];
+    if(ex)msg=`Raspored <b>${esc(ex.name)}</b> je istekao (važio je do ${fmtG(ex.to)}).`+nextTxt;}
+  box.innerHTML=msg?`<div class="remind" role="status"><span>${msg}</span><div class="bar">${fut?`<button class="btn" data-r="fut">Učitaj sledeći</button>`:`<button class="btn go" data-r="go">Rasporedi nasumično</button><button class="btn" data-r="save">Sačuvaj novi</button>`}</div></div>`:'';
+}
+$('remind').addEventListener('click',e=>{const b=e.target.closest('button[data-r]');if(!b)return;const c=cur(),t=today();
+  if(b.dataset.r==='go')doShuffle();
+  else if(b.dataset.r==='save'){const f=$('svf');f.scrollIntoView({behavior:'smooth',block:'center'});setDt($('svDate'),t);setDt($('svTo'),nextFri(t));$('svName').value=fmt(t);setTimeout(()=>$('svName').focus(),300)}
+  else{const fut=sortedSaved(c).filter(x=>x.from>t).sort((a,b)=>a.from.localeCompare(b.from))[0];if(fut)loadSnap(c,fut)}});
+document.querySelector('.quick').addEventListener('click',e=>{const q=e.target.dataset.q;if(!q)return;const from=dtRead($('svDate'))||today();setDt($('svTo'),q==='none'?'':q==='this'?(thisFri(from)>=from?thisFri(from):nextFri(from)):nextFri(from))});
+function icsFor(c,x){
+  const e=v=>String(v).replace(/[\\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n'),d=v=>v.replace(/-/g,''),now=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//programsedu//Raspored sedenja//SR','CALSCALE:GREGORIAN','BEGIN:VEVENT',`UID:${x.id}-${d(x.to)}@rasporedsed`,`DTSTAMP:${now}`,`DTSTART;VALUE=DATE:${d(x.to)}`,`DTEND;VALUE=DATE:${d(addD(x.to,1))}`,
+   `SUMMARY:${e('Ističe raspored sedenja: '+x.name+' ('+c.name+')')}`,`DESCRIPTION:${e('Raspored važi do '+fmtG(x.to)+' Napravi novi raspored: https://programsedu.github.io/rasporedsed/')}`,
+   'BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:-PT15H',`DESCRIPTION:${e('Sutra ističe raspored sedenja: '+x.name)}`,'END:VALARM',
+   'BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:PT7H30M',`DESCRIPTION:${e('Danas ističe raspored sedenja: '+x.name)}`,'END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+}
+function dlIcs(c,x){
+  if(window.self!==window.top){toast('Ovde preuzimanje ne radi – otvori programsedu.github.io/rasporedsed');return}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([icsFor(c,x)],{type:'text/calendar'}));a.download='podsetnik-raspored-'+x.to+'.ics';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);toast('Otvori preuzeti fajl da dodaš podsetnik u kalendar')}catch(err){toast('Preuzimanje nije uspelo')}
+}
+function snap(c,x){x.seats=c.seats.slice();x.locked=c.locked.slice();x.layout={};LAYK.forEach(k=>x.layout[k]=JSON.parse(JSON.stringify(c[k])));x.created=Date.now();return x}
+function loadSnap(c,x){
+  hist.push(c.seats.slice());if(hist.length>30)hist.shift();
+  LAYK.forEach(k=>{if(x.layout&&x.layout[k]!=null)c[k]=JSON.parse(JSON.stringify(x.layout[k]))});
+  const ids=new Set(c.students.map(s=>s.id));
+  c.seats=x.seats.map(id=>ids.has(id)?id:null);c.locked=(x.locked||[]).filter(id=>ids.has(id));
+  fit(c);sel=-1;$('colset').innerHTML='';save();render();toast('Učitan raspored: '+x.name);
+}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const pk=(a,b)=>a<b?a+'|'+b:b+'|'+a;
+function deskPairs(c,seats){const out=[],n=Math.floor(seats.length/c.per);for(let d=0;d<n;d++)for(let p=0;p<c.per;p++)for(let q=p+1;q<c.per;q++){const a=seats[d*c.per+p],b=seats[d*c.per+q];if(a&&b)out.push([a,b])}return out}
+function recordPairs(c,seats){const L=new Set(c.locked);for(const [a,b] of deskPairs(c,seats)){if(L.has(a)&&L.has(b))continue;const k=pk(a,b);c.pairs[k]=(c.pairs[k]||0)+1}}
+function repeats(c,seats){const L=new Set(c.locked);let n=0,w=0;for(const [a,b] of deskPairs(c,seats)){if(L.has(a)&&L.has(b))continue;const v=c.pairs[pk(a,b)]||0;if(v){n++;w+=v*v}}return{n,w}}
+function improve(c,seats,free){
+  let cw=repeats(c,seats).w;if(!cw)return seats;const m=byId(c),mx=c.mixed&&c.per>1;
+  for(let it=0;it<4000&&cw>0;it++){
+    const i=free[Math.floor(Math.random()*free.length)],j=free[Math.floor(Math.random()*free.length)];if(i===j)continue;
+    const a=seats[i],b=seats[j];if(!a&&!b)continue;
+    if((!a||!b)&&(mx||c.back))continue;
+    if(mx&&m[a].g!==m[b].g)continue;
+    seats[i]=b;seats[j]=a;const w=repeats(c,seats).w;
+    if(w<=cw)cw=w;else{seats[i]=a;seats[j]=b}
+  }
+  return seats;
+}
+function plan(c,free){
+  const m=byId(c),studs=shuffle(free.map(i=>c.seats[i]).filter(Boolean)),next=c.seats.slice();
+  free.forEach(i=>next[i]=null);
+  if(!(c.mixed&&c.per>1)){
+    const order=c.back?free.slice():shuffle(free.slice());
+    order.forEach((i,k)=>next[i]=studs[k]||null);return next;
+  }
+  const P={m:[],z:[],u:[]};studs.forEach(id=>P[m[id].g||'u'].push(id));
+  const opp=g=>g==='m'?'z':'m';
+  const take=want=>{
+    if(want){if(P[want].length)return P[want].pop();if(P.u.length)return P.u.pop();return P[opp(want)].pop()||null}
+    const big=P.m.length>=P.z.length?'m':'z';
+    return P[big].pop()||P[opp(big)].pop()||P.u.pop()||null;
+  };
+  const gOf=i=>{const id=next[i];return id&&m[id]?m[id].g:''};
+  const order=[...Array(desks(c).length).keys()];if(!c.back)shuffle(order);
+  const fs=new Set(free);
+  for(const d of order)for(let p=0;p<c.per;p++){
+    const i=d*c.per+p;if(!fs.has(i))continue;
+    let ng='';
+    if(p>0)ng=gOf(i-1);
+    if(!ng&&p<c.per-1&&!fs.has(i+1))ng=gOf(i+1);
+    next[i]=take(ng?opp(ng):null);
+  }
+  return next;
+}
+function doShuffle(){
+  if(busy)return;const c=cur();
+  const free=[];c.seats.forEach((id,i)=>{if(!(id&&c.locked.includes(id)))free.push(i)});
+  if(free.length<2){toast('Nema koga da razmestim – svi su zamrznuti');return}
+  hist.push(c.seats.slice());if(hist.length>30)hist.shift();
+  let next=plan(c,free),rep0=null;
+  if(c.noRepeat){
+    recordPairs(c,c.seats);
+    rep0=repeats(c,next);
+    for(let t=0;t<40&&rep0.w>0;t++){const nx=improve(c,t?plan(c,free):next.slice(),free),r=repeats(c,nx);if(r.w<rep0.w){next=nx;rep0=r}}
+  }
+  const msg=!c.noRepeat?'Učenici su razmešteni':rep0.n?`Razmešteno – ${rep0.n} ${rep0.n%10===1&&rep0.n%100!==11?'par se ponovio':[2,3,4].includes(rep0.n%10)&&![12,13,14].includes(rep0.n%100)?'para se ponovilo':'parova se ponovilo'} (svi novi parovi nisu mogući)`:'Razmešteno – svi parovi su novi';
+  sel=-1;
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(reduce){c.seats=next;save();render();toast(msg);return}
+  busy=true;$('go').disabled=true;render();
+  const m=byId(c),names=c.students.map(s=>s.name),els=free.map(i=>document.querySelector(`.seat[data-i="${i}"]`)).filter(Boolean);
+  let t=0;const iv=setInterval(()=>{
+    for(const el of els){const b=el.querySelector('.nm');el.classList.toggle('spin');if(b&&!b.classList.contains('empty'))b.textContent=names[Math.floor(Math.random()*names.length)]}
+    if(++t>9){clearInterval(iv);c.seats=next;save();busy=false;$('go').disabled=false;render();toast(msg)}
+  },70);
+}
+
+$('room').addEventListener('click',e=>{
+  if(busy)return;const b=e.target.closest('button[data-a]');if(!b)return;
+  const c=cur(),i=+b.closest('.seat').dataset.i,id=c.seats[i];
+  if(b.dataset.a==='lock'){c.locked=c.locked.includes(id)?c.locked.filter(x=>x!==id):c.locked.concat(id);save();render();return}
+  if(sel<0){sel=i;render();return}
+  if(sel===i){sel=-1;render();return}
+  if(!c.seats[sel]&&!id){sel=i;render();return}
+  hist.push(c.seats.slice());[c.seats[sel],c.seats[i]]=[c.seats[i],c.seats[sel]];sel=-1;save();render();toast('Zamenjeno');
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sel>=0){sel=-1;render()}});
+function posLabel(c,i){const d=desks(c)[Math.floor(i/c.per)];if(!d)return '';const side=c.per===2?(i%2?', desno mesto':', levo mesto'):c.per===3?[', levo mesto',', srednje mesto',', desno mesto'][i%3]:'';return `Kolona ${d.k+1}, ${d.r+1}. red${side}`}
+function renderSel(c){
+  const bar=$('selBar');document.body.classList.toggle('sbopen',sel>=0);
+  if(sel<0||sel>=c.seats.length){bar.hidden=true;if(sel>=c.seats.length)sel=-1;return}
+  bar.hidden=false;const id=c.seats[sel],m=byId(c);
+  $('sbPos').textContent=posLabel(c,sel)+(id?' – '+m[id].name:' – slobodno');
+  const where={};c.seats.forEach((x,i)=>{if(x)where[x]=i});
+  $('sbWho').innerHTML='<option value="">— slobodno mesto —</option>'+c.students.slice().sort((a,b)=>a.name.localeCompare(b.name,'sr')).map(s=>`<option value="${esc(s.id)}"${s.id===id?' selected':''}>${esc(s.name)} (${where[s.id]!=null?esc(posLabel(c,where[s.id])):'bez mesta'}${c.locked.includes(s.id)?', zamrznut':''})</option>`).join('');
+  const fr=id&&c.locked.includes(id),b=$('sbLock');
+  b.disabled=!id;b.classList.toggle('on',!!fr);b.textContent=fr?'Zamrznut – klikni da odmrzneš':'Zamrzni na ovom mestu';
+}
+$('sbClose').onclick=()=>{sel=-1;render()};
+$('sbLock').onclick=()=>{const c=cur(),id=c.seats[sel];if(!id)return;const on=c.locked.includes(id);c.locked=on?c.locked.filter(x=>x!==id):c.locked.concat(id);save();render();toast(on?'Odmrznut: '+byId(c)[id].name:'Zamrznut: '+byId(c)[id].name)};
+$('sbWho').onchange=e=>{
+  const c=cur(),v=e.target.value,cur0=c.seats[sel];if(v===(cur0||''))return;
+  hist.push(c.seats.slice());
+  if(!v){const j=c.seats.findIndex((x,k)=>!x&&k!==sel);if(j<0){hist.pop();toast('Nema drugog slobodnog mesta');render();return}c.seats[j]=cur0;c.seats[sel]=null;toast('Mesto je oslobođeno');}
+  else{const j=c.seats.indexOf(v);if(j>=0){c.seats[j]=cur0||null}c.seats[sel]=v;toast(byId(c)[v].name+' sada sedi ovde');}
+  save();render();
+};
+{let from=-1;const room=$('room');
+room.addEventListener('dragstart',e=>{const se=e.target.closest('.seat');if(!se||busy)return;from=+se.dataset.i;try{e.dataTransfer.setData('text/plain',String(from));e.dataTransfer.effectAllowed='move'}catch(_){}});
+room.addEventListener('dragover',e=>{const se=e.target.closest('.seat');if(from<0||!se)return;e.preventDefault();room.querySelectorAll('.seat.over').forEach(x=>x!==se&&x.classList.remove('over'));se.classList.add('over')});
+room.addEventListener('dragleave',e=>{const se=e.target.closest('.seat');if(se&&!se.contains(e.relatedTarget))se.classList.remove('over')});
+room.addEventListener('drop',e=>{const se=e.target.closest('.seat');if(from<0||!se)return;e.preventDefault();const to=+se.dataset.i,c=cur();if(to!==from){hist.push(c.seats.slice());[c.seats[from],c.seats[to]]=[c.seats[to],c.seats[from]];sel=-1;save();toast('Premešteno')}from=-1;render()});
+room.addEventListener('dragend',()=>{from=-1;room.querySelectorAll('.seat.over').forEach(x=>x.classList.remove('over'))});}
+$('go').onclick=doShuffle;
+$('svf').addEventListener('submit',e=>{
+  e.preventDefault();const from=dtRead($('svDate'));if(!from){toast('Datum „važi od“ nije ispravan');return}
+  const to=dtReadOpt($('svTo'));if(to===null){toast('Datum „važi do“ nije ispravan');return}if(to&&to<from){toast('„Važi do“ ne može biti pre „važi od“');return}
+  const c=cur(),name=$('svName').value.trim()||fmt(from);
+  const x={id:uid(),name,from};if(to)x.to=to;c.saved.push(snap(c,x));save();render();$('svName').value='';
+  toast(from>today()?'Sačuvan naredni raspored – važi od '+fmt(from):'Raspored je sačuvan');
+});
+$('svl').addEventListener('change',e=>{const dt=e.target.closest('.dt');if(dt){const c=cur(),x=c.saved.find(s=>s.id===dt.closest('li').dataset.id);if(!x)return;const f=dt.dataset.f;
+    if(f==='to'){const v=dtReadOpt(dt);if(v===null){toast('Datum nije ispravan – proveri dan i mesec');return}if(v&&v<x.from){toast('„Važi do“ ne može biti pre „važi od“');setTimeout(render,0);return}if((x.to||'')===v)return;if(v)x.to=v;else delete x.to;save();setTimeout(render,0);toast(v?'Važi do '+fmt(v):'Raspored važi bez kraja');return}
+    const v=dtRead(dt);if(!v){toast('Datum nije ispravan – proveri dan i mesec');return}if(x.to&&v>x.to){toast('„Važi od“ ne može biti posle „važi do“');setTimeout(render,0);return}if(x.from===v)return;x.from=v;save();setTimeout(render,0);toast('Važi od '+fmt(v));return}const f=e.target.dataset.f;if(!f)return;const c=cur(),x=c.saved.find(s=>s.id===e.target.closest('li').dataset.id);if(!x)return;
+  const v=e.target.value.trim();if(!v){e.target.value=x[f];return}x[f]=v;save();render()});
+$('svl').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const c=cur(),x=c.saved.find(s=>s.id===b.closest('li').dataset.id);if(!x)return;
+  if(b.dataset.a==='load')loadSnap(c,x);
+  else if(b.dataset.a==='ics')dlIcs(c,x);
+  else if(b.dataset.a==='over'){if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Klikni ponovo da potvrdiš';setTimeout(()=>{b.dataset.c='';b.textContent='Sačuvaj trenutni preko'},3000);return}snap(c,x);save();render();toast('Raspored „'+x.name+'“ je ažuriran')}
+  else if(b.dataset.a==='del'){if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Klikni ponovo za brisanje';setTimeout(()=>{b.dataset.c='';b.textContent='Obriši'},3000);return}c.saved=c.saved.filter(s=>s!==x);save();render();toast('Obrisan: '+x.name)}
+});
+$('todayBox').addEventListener('click',e=>{if(e.target.id==='loadAct'){const c=cur(),a=activeSaved(c);if(a)loadSnap(c,a)}});
+$('undo').onclick=()=>{const c=cur();if(!hist.length)return;c.seats=hist.pop();fit(c);sel=-1;save();render()};
+$('unfreeze').onclick=()=>{cur().locked=[];save();render();toast('Svi učenici su odmrznuti')};
+$('cls').onchange=e=>{db.cur=e.target.value;hist=[];sel=-1;save();render()};
+const curG=()=>document.querySelector('input[name=sg]:checked').value;
+$('addf').addEventListener('submit',e=>{
+  e.preventDefault();const n=$('sname').value.trim();if(!n){$('sname').focus();return}
+  const c=cur();if(taken(c,n)){toast('Učenik „'+n+'“ već postoji – dopiši prezime ili još jedno slovo');$('sname').focus();$('sname').select();return}
+  c.students.push({id:uid(),name:n,g:curG()});c.sample=false;fit(c);save();render();
+  $('sname').value='';$('sname').focus();
+  toast(c.seats.includes(c.students[c.students.length-1].id)?'Dodat: '+n:'Dodat '+n+', ali nema slobodnog mesta');
+});
+$('list').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;const c=cur(),id=b.closest('li').dataset.id,s=c.students.find(x=>x.id===id);if(!s)return;
+  if(b.dataset.a==='ed'){
+    const inp=document.createElement('input');inp.value=s.name;inp.setAttribute('aria-label','Ime učenika');b.replaceWith(inp);inp.focus();inp.select();
+    let done=false;const fin=ok=>{if(done)return;done=true;const v=inp.value.trim();if(ok&&v&&v!==s.name&&taken(c,v,s)){toast('Učenik „'+v+'“ već postoji – dopiši još neko slovo');done=false;inp.focus();return}if(ok&&v&&v!==s.name){s.name=v;c.sample=false;save();toast('Ime promenjeno: '+v)}render()};
+    inp.addEventListener('keydown',ev=>{if(ev.key==='Enter')fin(true);if(ev.key==='Escape')fin(false)});inp.addEventListener('blur',()=>fin(true));return;
+  }
+  if(b.dataset.a==='g'){s.g=s.g==='m'?'z':'m';c.sample=false}
+  else{c.students=c.students.filter(x=>x!==s);c.sample=false;hist=[];toast('Uklonjen: '+s.name)}
+  fit(c);save();render();
+});
+const nk=n=>String(n).toLocaleLowerCase('sr').replace(/\s+/g,' ').replace(/\s*\.\s*/g,'.').trim();
+const taken=(c,n,except)=>c.students.some(s=>s!==except&&nk(s.name)===nk(n));
+const bulk=replace=>{
+  const c=cur();let rows=$('names').value.split('\n').map(s=>s.trim()).filter(Boolean).map(parseLine).filter(r=>r.name);
+  if(!rows.length){toast('Nalepi bar jedno ime');return}
+  const seen=new Set(),dup=[];
+  rows=rows.filter(r=>{const k=nk(r.name);if(seen.has(k)||(!replace&&taken(c,r.name))){dup.push(r.name);return false}seen.add(k);return true});
+  if(!rows.length){toast('Svi ovi učenici već postoje na spisku');showDup(dup);return}
+  if(replace){const old=c.students.slice();c.students=rows.map(r=>{const k=old.findIndex(s=>s.name===r.name);if(k<0)return{id:uid(),name:r.name,g:r.g};const s=old.splice(k,1)[0];if(r.g)s.g=r.g;return s})}
+  else rows.forEach(r=>c.students.push({id:uid(),name:r.name,g:r.g}));
+  c.sample=false;fit(c);hist=[];save();render();$('names').value='';
+  toast((replace?'Spisak zamenjen: ':'Dodato učenika: ')+rows.length+(dup.length?` (preskočeno duplih: ${dup.length})`:''));showDup(dup);
+};
+function showDup(d){if(d.length)$('warn').insertAdjacentHTML('beforeend',`<div class="warn">Nisu dodati jer to ime već postoji: <b>${d.map(esc).join(', ')}</b>. Dopiši prezime ili još jedno slovo da se razlikuju.</div>`)}
+$('bulkAdd').onclick=()=>bulk(false);$('bulkReplace').onclick=()=>bulk(true);
+$('norep').onchange=e=>{cur().noRepeat=e.target.checked;save();render()};
+$('clrPairs').onclick=()=>{const b=$('clrPairs');if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Klikni ponovo za brisanje';setTimeout(()=>{b.dataset.c='';render()},3000);return}b.dataset.c='';cur().pairs={};save();render();toast('Istorija parova je obrisana')};
+$('mixed').onchange=e=>{cur().mixed=e.target.checked;save();render();if(e.target.checked&&cur().per<2)toast('Za ovu opciju klupe moraju imati bar 2 mesta')};
+const cl=(v,a,b)=>{const n=parseInt(v);return Math.max(a,Math.min(b,isNaN(n)?a:n))};
+function relayout(c,fn){
+  const old=desks(c),pos={};old.forEach((d,di)=>{for(let p=0;p<c.per;p++){const id=c.seats[di*c.per+p];if(id)pos[d.k+','+d.r+','+p]=id}});
+  fn();
+  const nw=desks(c),seats=[];nw.forEach(d=>{for(let p=0;p<c.per;p++){const key=d.k+','+d.r+','+p;seats.push(pos[key]||null);delete pos[key]}});
+  c.seats=seats;fit(c);hist=[];save();render();
+}
+$('cols').addEventListener('change',()=>{const c=cur();relayout(c,()=>{const n=cl($('cols').value,1,8);while(c.colRows.length<n)c.colRows.push(c.colRows[c.colRows.length-1]||5);c.colRows.length=n;c.cols=n});$('colset').innerHTML='';render()});
+$('view').addEventListener('change',e=>{cur().view=e.target.value;save();render()});
+$('align').addEventListener('change',e=>{const c=cur();relayout(c,()=>{c.align=e.target.value})});
+[['kat','kat'],['winp','win'],['door','door']].forEach(([el,key])=>$(el).addEventListener('change',e=>{cur()[key]=e.target.value;save();render()}));
+$('per').addEventListener('change',()=>{const c=cur();relayout(c,()=>{c.per=cl($('per').value,1,3)})});
+$('colset').addEventListener('change',e=>{const k=+e.target.dataset.k;if(isNaN(k))return;const c=cur();relayout(c,()=>{c.colRows[k]=cl(e.target.value,0,12);if(c.colRows.every(v=>!v))c.colRows[k]=1})});
+$('back').onchange=e=>{cur().back=e.target.checked;save()};
+$('rename').addEventListener('change',e=>{const v=e.target.value.trim();if(v){cur().name=v;save();render()}});
+$('add').onclick=()=>{const v=$('newName').value.trim()||('Odeljenje '+(db.classes.length+1));const c=mk(v,[]);db.classes.push(c);db.cur=c.id;$('newName').value='';hist=[];save();render();$("sname").focus();toast('Dodato: '+v)};
+$('del').onclick=()=>{
+  const b=$('del');if(db.classes.length<2){toast('Ovo je jedino odeljenje');return}
+  if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Klikni ponovo za brisanje';setTimeout(()=>{b.dataset.c='';b.textContent='Obriši odeljenje'},3000);return}
+  db.classes=db.classes.filter(c=>c.id!==db.cur);db.cur=db.classes[0].id;b.dataset.c='';b.textContent='Obriši odeljenje';hist=[];save();render();
+};
+$('copy').onclick=()=>{
+  const c=cur(),m=byId(c);let t=c.name+' – raspored sedenja (katedra napred)\n';
+  const D=desks(c);for(let k=0;k<c.cols;k++){t+=`\nKolona ${k+1}:\n`;D.forEach((d,di)=>{if(d.k!==k)return;const p=[];for(let q=0;q<c.per;q++){const id=c.seats[di*c.per+q];p.push(id?m[id].name:'—')}t+=`  ${d.r+1}. red: ${p.join(' + ')}\n`})}
+  const ok=()=>toast('Raspored je kopiran');
+  const fb=()=>{const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');ok()}catch(e){toast('Kopiranje nije uspelo')}ta.remove()};
+  try{navigator.clipboard.writeText(t).then(ok,fb)}catch(e){fb()}
+};
+$('fs').onclick=()=>{try{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();p&&p.catch&&p.catch(()=>toast('Ceo ekran nije dostupan ovde'))}catch(e){toast('Ceo ekran nije dostupan ovde')}};
+// ---------- čuvanje na internetu (Supabase, isti nalog kao Kviz arena) ----------
+const SUPA_URL='https://dyipdqzqohthcqntnjxo.supabase.co',SUPA_KEY='sb_publishable_MOSY_R7eN5TArQR1y82Ovg_VW3i8Nqu',TB='raspored_sedenja';
+const CLOUD='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 7.9H7z"/></svg>';
+let sb=null,user=null,cstate='off',syncT=null,busySync=false;
+try{if(window.supabase&&!window.__noSupa)sb=window.supabase.createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}})}catch(e){sb=null}
+function cloudUI(){const b=$('cloudBtn'),T={off:'Prijava',saving:'Čuvam…',ok:'Sačuvano na internetu',err:'Nije sačuvano',nosetup:'Internet nije podešen',na:'Samo na ovom uređaju'};
+  const st=!sb?'na':!user?'off':cstate;b.className='btn cloud'+(st==='ok'?' ok':st==='err'||st==='nosetup'?' err':'');b.innerHTML=CLOUD+'<span>'+T[st]+'</span>';b.title=user?('Prijavljen: '+user.email):'Prijavi se da se podaci čuvaju na internetu i budu isti na svim uređajima'}
+function setC(s){cstate=s;cloudUI()}
+function payload(){const o=JSON.parse(JSON.stringify(db));delete o.dirty;delete o.syncedAt;return o}
+function isNoSetup(e){const m=(e&&(e.message||''))+' '+(e&&e.code||'');return /42P01|PGRST205|does not exist|schema cache/i.test(m)}
+function queueSync(){if(!sb||!user)return;clearTimeout(syncT);setC('saving');syncT=setTimeout(()=>sync(false),1200)}
+async function fetchRow(){const {data,error}=await sb.from(TB).select('data,updated_at').eq('owner',user.id).maybeSingle();if(error)throw error;return data}
+async function push(){const t=db.mt||Date.now();const {error}=await sb.from(TB).upsert({owner:user.id,data:payload(),updated_at:new Date(t).toISOString()},{onConflict:'owner'});if(error)throw error;db.dirty=false;db.syncedAt=t;store();setC('ok')}
+function adopt(row){const t=Date.parse(row.updated_at);const d=row.data||{};if(!Array.isArray(d.classes)||!d.classes.length)return;db=d;db.mt=t;db.syncedAt=t;db.dirty=false;
+  if(!db.classes.some(c=>c.id===db.cur))db.cur=db.classes[0].id;store();hist=[];sel=-1;$('colset').innerHTML='';render();setC('ok')}
+async function sync(manual){
+  if(!sb||!user||busySync)return;busySync=true;
+  try{const row=await fetchRow(),rt=row?Date.parse(row.updated_at):0,known=db.syncedAt||0;
+    if(!row){await push();if(manual)toast('Podaci su prebačeni na internet')}
+    else if(rt>known){if(!db.dirty){adopt(row);if(manual)toast('Učitani podaci sa interneta')}else conflict(row)}
+    else if(db.dirty){await push();if(manual)toast('Sačuvano na internetu')}
+    else{setC('ok');if(manual)toast('Sve je već usklađeno')}
+  }catch(e){setC(isNoSetup(e)?'nosetup':'err');if(manual)toast(isNoSetup(e)?'Čuvanje na internetu još nije podešeno':'Nema veze sa internetom – pokušaću ponovo')}
+  finally{busySync=false}
+}
+const sum=d=>{const cl=(d&&d.classes)||[];return `${cl.length} ${cl.length===1?'odeljenje':'odeljenja'}, ${cl.reduce((n,c)=>n+c.students.length,0)} učenika, ${cl.reduce((n,c)=>n+(c.saved||[]).length,0)} sačuvanih rasporeda`};
+const when=t=>{if(!t)return 'nepoznato';const d=new Date(t);return fmt(iso(d))+' u '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+function openMd(h){$('md').innerHTML=h;$('ov').hidden=false;const f=$('md').querySelector('input,button');f&&f.focus()}
+function closeMd(){$('ov').hidden=true;$('md').innerHTML=''}
+function conflict(row){setC('err');
+  openMd(`<h2>Koje podatke da zadržim?</h2><p>Podaci na ovom uređaju i na internetu se razlikuju. Izaberi koje želiš – druge će biti zamenjene.</p>
+  <div class="cmp"><div><b>Na internetu</b>${esc(sum(row.data))}<br>promenjeno ${esc(when(Date.parse(row.updated_at)))}</div><div><b>Na ovom uređaju</b>${esc(sum(db))}<br>promenjeno ${esc(when(db.mt))}</div></div>
+  <div class="bar"><button class="btn go" data-c="remote">Zadrži sa interneta</button><button class="btn" data-c="local">Zadrži sa ovog uređaja</button></div>`);
+  $('md').onclick=async e=>{const c=e.target.closest('[data-c]');if(!c)return;closeMd();try{if(c.dataset.c==='remote')adopt(row);else{db.mt=Date.now();await push()}toast('Podaci su usklađeni')}catch(err){setC('err');toast('Greška – pokušaj ponovo')}};
+}
+function loginMd(msg){
+  openMd(`<h2>Čuvanje na internetu</h2><p>Prijavi se istim nalogom kao u Kviz areni. Tada su učenici i rasporedi isti na svakom računaru i telefonu.</p>${msg?`<p class="warn">${esc(msg)}</p>`:''}
+  <form id="lf"><label for="lfE">E-mail</label><input type="email" id="lfE" autocomplete="username" required><label for="lfP">Lozinka</label><input type="password" id="lfP" autocomplete="current-password" required minlength="6">
+  <div class="bar"><button class="btn go" type="submit">Prijavi se</button><button class="btn" type="button" data-x="up">Napravi nalog</button><button class="btn" type="button" data-x="close">Zatvori</button></div></form>
+  <p class="hint">Zaboravljenu lozinku možeš da promeniš u Kviz areni (programsedu.github.io/kviz).</p>`);
+  const go=async up=>{const email=$('lfE').value.trim(),password=$('lfP').value;if(!email||password.length<6){toast('Upiši e-mail i lozinku (bar 6 znakova)');return}
+    try{const r=up?await sb.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}}):await sb.auth.signInWithPassword({email,password});if(r.error)throw r.error;
+      if(up&&!r.data.session){loginMd('Proveri e-mail i klikni na link da potvrdiš nalog, pa se prijavi.');return}closeMd();toast('Prijavljen si')}
+    catch(e){loginMd(/invalid login/i.test(e.message||'')?'Pogrešan e-mail ili lozinka.':'Greška: '+(e.message||e))}};
+  $('lf').onsubmit=e=>{e.preventDefault();go(false)};
+  $('md').onclick=e=>{const x=e.target.closest('[data-x]');if(!x)return;if(x.dataset.x==='close')closeMd();else go(true)};
+}
+function accountMd(){
+  const T={ok:'Svi podaci su sačuvani na internetu.',saving:'Čuvanje je u toku…',err:'Poslednje čuvanje nije uspelo (nema veze?). Pokušaću ponovo.',nosetup:'Tabela za raspored još nije napravljena u bazi.',off:''};
+  openMd(`<h2>Čuvanje na internetu</h2><p>Prijavljen: <b>${esc(user.email)}</b></p><p>${esc(T[cstate]||'')}</p>
+  <div class="bar"><button class="btn go" data-a="sync">Uskladi sada</button><button class="btn" data-a="out">Odjavi se</button><button class="btn" data-a="close">Zatvori</button></div>
+  <p class="hint">Posle odjave podaci ostaju i na ovom uređaju.</p>`);
+  $('md').onclick=async e=>{const a=e.target.closest('[data-a]');if(!a)return;if(a.dataset.a==='close')closeMd();else if(a.dataset.a==='sync'){closeMd();sync(true)}else{closeMd();await sb.auth.signOut();toast('Odjavljen si')}};
+}
+$('cloudBtn').onclick=()=>{if(!sb){toast('Čuvanje na internetu radi na programsedu.github.io/rasporedsed');return}user?accountMd():loginMd()};
+$('ov').addEventListener('click',e=>{if(e.target.id==='ov')closeMd()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)closeMd()});
+if(sb){
+  sb.auth.onAuthStateChange((ev,session)=>{const was=user&&user.id;user=session&&session.user||null;cloudUI();if(user&&user.id!==was)setTimeout(()=>sync(false),0)});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&user)sync(false)});
+  setInterval(()=>{if(!document.hidden&&user&&!db.dirty)sync(false)},60000);
+  addEventListener('online',()=>{if(user)sync(false)});
+}
+cloudUI();
+render();
+}
+</script>
+</body>
+</html>
