@@ -736,7 +736,10 @@ $('fs').onclick=()=>{try{const p=document.fullscreenElement?document.exitFullscr
 // ---------- čuvanje na internetu (Supabase, isti nalog kao Kviz arena) ----------
 const SUPA_URL='https://dyipdqzqohthcqntnjxo.supabase.co',SUPA_KEY='sb_publishable_MOSY_R7eN5TArQR1y82Ovg_VW3i8Nqu',TB='raspored_sedenja';
 const CLOUD='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 7.9H7z"/></svg>';
-let sb=null,user=null,cstate='off',syncT=null,busySync=false;
+let sb=null,user=null,cstate='off',syncT=null,busySync=false,isAdmin=false;
+const FN='rs-korisnici';
+function freshDb(){const c=mk('Moje odeljenje',[]);return{cur:c.id,classes:[c],seed1:true,seed2:true}}
+function resetView(){hist=[];sel=-1;$('colset').innerHTML='';render()}
 try{if(window.supabase&&!window.__noSupa)sb=window.supabase.createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}})}catch(e){sb=null}
 function cloudUI(){const b=$('cloudBtn'),T={off:'Prijava',saving:'Čuvam…',ok:'Sačuvano na internetu',err:'Nije sačuvano',nosetup:'Internet nije podešen',na:'Samo na ovom uređaju'};
   const st=!sb?'na':!user?'off':cstate;b.className='btn cloud'+(st==='ok'?' ok':st==='err'||st==='nosetup'?' err':'');b.innerHTML=CLOUD+'<span>'+T[st]+'</span>';b.title=user?('Prijavljen: '+user.email):'Prijavi se da se podaci čuvaju na internetu i budu isti na svim uređajima'}
@@ -746,7 +749,7 @@ function isNoSetup(e){const m=(e&&(e.message||''))+' '+(e&&e.code||'');return /4
 function queueSync(){if(!sb||!user)return;clearTimeout(syncT);setC('saving');syncT=setTimeout(()=>sync(false),1200)}
 async function fetchRow(){const {data,error}=await sb.from(TB).select('data,updated_at').eq('owner',user.id).maybeSingle();if(error)throw error;return data}
 async function push(){const t=db.mt||Date.now();const {error}=await sb.from(TB).upsert({owner:user.id,data:payload(),updated_at:new Date(t).toISOString()},{onConflict:'owner'});if(error)throw error;db.dirty=false;db.syncedAt=t;store();setC('ok')}
-function adopt(row){const t=Date.parse(row.updated_at);const d=row.data||{};if(!Array.isArray(d.classes)||!d.classes.length)return;db=d;db.mt=t;db.syncedAt=t;db.dirty=false;
+function adopt(row){const t=Date.parse(row.updated_at);const d=row.data||{};if(!Array.isArray(d.classes)||!d.classes.length)return;db=d;db.owner=user.id;db.mt=t;db.syncedAt=t;db.dirty=false;
   if(!db.classes.some(c=>c.id===db.cur))db.cur=db.classes[0].id;store();hist=[];sel=-1;$('colset').innerHTML='';render();setC('ok')}
 async function sync(manual){
   if(!sb||!user||busySync)return;busySync=true;
@@ -769,10 +772,10 @@ function conflict(row){setC('err');
   $('md').onclick=async e=>{const c=e.target.closest('[data-c]');if(!c)return;closeMd();try{if(c.dataset.c==='remote')adopt(row);else{db.mt=Date.now();await push()}toast('Podaci su usklađeni')}catch(err){setC('err');toast('Greška – pokušaj ponovo')}};
 }
 function loginMd(msg){
-  openMd(`<h2>Čuvanje na internetu</h2><p>Prijavi se istim nalogom kao u Kviz areni. Tada su učenici i rasporedi isti na svakom računaru i telefonu.</p>${msg?`<p class="warn">${esc(msg)}</p>`:''}
+  openMd(`<h2>Prijava</h2><p>Prijavi se svojim e-mailom i lozinkom (koju si dobio/la od administratora, ili nalogom iz Kviz arene). Tada su tvoji učenici i rasporedi isti na svakom računaru i telefonu, a drugi ih ne vide.</p>${msg?`<p class="warn">${esc(msg)}</p>`:''}
   <form id="lf"><label for="lfE">E-mail</label><input type="email" id="lfE" autocomplete="username" required><label for="lfP">Lozinka</label><input type="password" id="lfP" autocomplete="current-password" required minlength="6">
-  <div class="bar"><button class="btn go" type="submit">Prijavi se</button><button class="btn" type="button" data-x="up">Napravi nalog</button><button class="btn" type="button" data-x="close">Zatvori</button></div></form>
-  <p class="hint">Zaboravljenu lozinku možeš da promeniš u Kviz areni (programsedu.github.io/kviz).</p>`);
+  <div class="bar"><button class="btn go" type="submit">Prijavi se</button><button class="btn" type="button" data-x="close">Zatvori</button></div></form>
+  <p class="hint">Zaboravljenu lozinku može da promeni administrator aplikacije.</p>`);
   const go=async up=>{const email=$('lfE').value.trim(),password=$('lfP').value;if(!email||password.length<6){toast('Upiši e-mail i lozinku (bar 6 znakova)');return}
     try{const r=up?await sb.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}}):await sb.auth.signInWithPassword({email,password});if(r.error)throw r.error;
       if(up&&!r.data.session){loginMd('Proveri e-mail i klikni na link da potvrdiš nalog, pa se prijavi.');return}closeMd();toast('Prijavljen si')}
@@ -782,16 +785,69 @@ function loginMd(msg){
 }
 function accountMd(){
   const T={ok:'Svi podaci su sačuvani na internetu.',saving:'Čuvanje je u toku…',err:'Poslednje čuvanje nije uspelo (nema veze?). Pokušaću ponovo.',nosetup:'Tabela za raspored još nije napravljena u bazi.',off:''};
-  openMd(`<h2>Čuvanje na internetu</h2><p>Prijavljen: <b>${esc(user.email)}</b></p><p>${esc(T[cstate]||'')}</p>
-  <div class="bar"><button class="btn go" data-a="sync">Uskladi sada</button><button class="btn" data-a="out">Odjavi se</button><button class="btn" data-a="close">Zatvori</button></div>
-  <p class="hint">Posle odjave podaci ostaju i na ovom uređaju.</p>`);
-  $('md').onclick=async e=>{const a=e.target.closest('[data-a]');if(!a)return;if(a.dataset.a==='close')closeMd();else if(a.dataset.a==='sync'){closeMd();sync(true)}else{closeMd();await sb.auth.signOut();toast('Odjavljen si')}};
+  openMd(`<h2>Moj nalog</h2><p>Prijavljen/a: <b>${esc(user.email)}</b></p><p>${esc(T[cstate]||'')}</p>
+  <div class="bar"><button class="btn go" data-a="sync">Uskladi sada</button><button class="btn" data-a="pw">Promeni lozinku</button>${isAdmin?'<button class="btn" data-a="users">Korisnici</button>':''}<button class="btn" data-a="out">Odjavi se</button><button class="btn" data-a="close">Zatvori</button></div>
+  <p class="hint">Posle odjave tvoji podaci se uklanjaju sa ovog uređaja i ostaju samo na tvom nalogu – zato je bezbedno koristiti i zajednički školski računar.</p>`);
+  $('md').onclick=async e=>{const a=e.target.closest('[data-a]');if(!a)return;const k=a.dataset.a;
+    if(k==='close')closeMd();else if(k==='sync'){closeMd();sync(true)}else if(k==='pw')pwMd();else if(k==='users')usersMd();else logout()};
+}
+function pwMd(msg){
+  openMd(`<h2>Promena lozinke</h2>${msg?`<p class="warn">${esc(msg)}</p>`:''}<form id="pf"><label for="pf1">Nova lozinka (bar 8 znakova)</label><input type="password" id="pf1" autocomplete="new-password" minlength="8" required><label for="pf2">Ponovi novu lozinku</label><input type="password" id="pf2" autocomplete="new-password" minlength="8" required>
+  <div class="bar"><button class="btn go" type="submit">Sačuvaj lozinku</button><button class="btn" type="button" data-x="back">Nazad</button></div></form>`);
+  $('pf').onsubmit=async e=>{e.preventDefault();const a=$('pf1').value,b=$('pf2').value;if(a.length<8)return pwMd('Lozinka mora imati bar 8 znakova.');if(a!==b)return pwMd('Lozinke se ne poklapaju.');
+    const {error}=await sb.auth.updateUser({password:a});if(error)return pwMd('Greška: '+error.message);closeMd();toast('Lozinka je promenjena')};
+  $('md').onclick=e=>{if(e.target.closest('[data-x=back]'))accountMd()};
+}
+async function logout(force){
+  if(!force&&db.dirty){try{await sync(false)}catch(e){}}
+  if(!force&&db.dirty){openMd(`<h2>Odjava</h2><p class="warn">Neke promene još nisu sačuvane na internetu (nema veze?). Ako se sada odjaviš, biće izgubljene.</p><div class="bar"><button class="btn go" data-a="stay">Ostani prijavljen/a</button><button class="btn" data-a="force">Odjavi se ipak</button></div>`);
+    $('md').onclick=e=>{const a=e.target.closest('[data-a]');if(!a)return;if(a.dataset.a==='stay')closeMd();else logout(true)};return}
+  closeMd();try{await sb.auth.signOut()}catch(e){}
+  db=freshDb();store();resetView();toast('Odjavljen/a si – podaci su sačuvani na tvom nalogu');
+}
+function claim(u){
+  if(db.owner&&db.owner!==u.id){try{if(db.dirty)localStorage.setItem(K+':bak:'+db.owner,JSON.stringify(db))}catch(e){}db=freshDb();db.owner=u.id;store();resetView()}
+  else if(!db.owner){db.owner=u.id;store()}
+}
+async function checkAdmin(){isAdmin=false;try{const {data}=await sb.from('rs_admins').select('user_id').eq('user_id',user.id).maybeSingle();isAdmin=!!data}catch(e){}}
+async function fn(action,extra){
+  const {data,error}=await sb.functions.invoke(FN,{body:Object.assign({action},extra||{})});
+  if(error){let m='';try{m=(await error.context.json()).error}catch(_){}throw new Error(m||'Server nije dostupan – pokušaj ponovo.')}
+  if(data&&data.error)throw new Error(data.error);return data;
+}
+function genPw(){const C='bcdfgkmnprstvz',V='aeiou',r=n=>Math.floor(crypto.getRandomValues(new Uint32Array(1))[0]/4294967296*n);const syl=()=>C[r(C.length)]+V[r(V.length)];
+  const w=()=>syl()+syl();return w()+'-'+w()+'-'+(10+r(90))}
+const APP_URL='https://programsedu.github.io/rasporedsed/';
+async function usersMd(note){
+  openMd('<h2>Korisnici</h2><p>Učitavanje…</p>');let list=[];
+  try{list=(await fn('list')).users||[]}catch(e){openMd(`<h2>Korisnici</h2><p class="warn">${esc(e.message)}</p><div class="bar"><button class="btn" data-x="back">Nazad</button></div>`);$('md').onclick=ev=>{if(ev.target.closest('[data-x=back]'))accountMd()};return}
+  openMd(`<h2>Korisnici</h2><p>Dodaj kolegu: upiši njegov/njen e-mail i lozinku. Svako vidi samo svoje odeljenje i rasporede.</p>${note||''}
+  <form id="uf"><label for="ufN">Ime i prezime (nije obavezno)</label><input type="text" id="ufN" autocomplete="off"><label for="ufE">E-mail</label><input type="email" id="ufE" autocomplete="off" required>
+  <label for="ufP">Lozinka (bar 8 znakova)</label><div class="bar" style="margin-top:0"><input type="text" id="ufP" autocomplete="off" required minlength="8" value="${genPw()}" style="flex:1"><button class="btn" type="button" data-x="gen">Nova predlog-lozinka</button></div>
+  <div class="bar"><button class="btn go" type="submit">Dodaj korisnika</button><button class="btn" type="button" data-x="back">Nazad</button></div></form>
+  <h2 style="font-size:18px;margin-top:20px">Dodati korisnici (${list.length})</h2>
+  ${list.length?`<ul class="svl">${list.map(u=>`<li data-id="${esc(u.user_id)}" data-e="${esc(u.email)}"><span class="nmi">${esc(u.name||u.email)}${u.name?`<br><span class="lb">${esc(u.email)}</span>`:''}</span><button class="btn" data-u="pw">Nova lozinka</button><button class="btn" data-u="del">Obriši</button></li>`).join('')}</ul>`:'<p class="hint">Još nema dodatih korisnika.</p>'}`);
+  const info=(email,pw)=>{const t=`Raspored sedenja: ${APP_URL}\nE-mail: ${email}\nLozinka: ${pw}\nPosle prijave lozinku možeš promeniti: dugme sa nalogom gore → „Promeni lozinku“.`;
+    return `<div class="today" style="display:block"><b>Pošalji kolegi ove podatke</b> (lozinka se posle više ne prikazuje):<pre style="white-space:pre-wrap;margin:8px 0">${esc(t)}</pre><button class="btn" type="button" data-cp="${esc(t)}">Kopiraj podatke</button></div>`};
+  $('uf').onsubmit=async e=>{e.preventDefault();const name=$('ufN').value.trim(),email=$('ufE').value.trim(),password=$('ufP').value.trim();
+    if(password.length<8){toast('Lozinka mora imati bar 8 znakova');return}
+    try{await fn('create',{email,password,name});usersMd(info(email,password));toast('Korisnik je dodat')}catch(err){toast(err.message)}};
+  $('md').onclick=async e=>{
+    const x=e.target.closest('[data-x]'),cp=e.target.closest('[data-cp]'),u=e.target.closest('[data-u]');
+    if(x&&x.dataset.x==='back')return accountMd();
+    if(x&&x.dataset.x==='gen'){$('ufP').value=genPw();return}
+    if(cp){try{await navigator.clipboard.writeText(cp.dataset.cp);toast('Kopirano – pošalji kolegi')}catch(_){toast('Označi tekst i kopiraj ga ručno')}return}
+    if(u){const li=u.closest('li'),id=li.dataset.id,em=li.dataset.e;
+      if(u.dataset.u==='pw'){const pw=genPw();try{await fn('password',{id,password:pw});usersMd(info(em,pw));toast('Lozinka je promenjena')}catch(err){toast(err.message)}}
+      else{if(u.dataset.c!=='1'){u.dataset.c='1';u.textContent='Klikni ponovo – briše i njegove podatke';setTimeout(()=>{u.dataset.c='';u.textContent='Obriši'},3500);return}
+        try{await fn('delete',{id});usersMd();toast('Korisnik je obrisan')}catch(err){toast(err.message)}}}
+  };
 }
 $('cloudBtn').onclick=()=>{if(!sb){toast('Čuvanje na internetu radi na programsedu.github.io/rasporedsed');return}user?accountMd():loginMd()};
 $('ov').addEventListener('click',e=>{if(e.target.id==='ov')closeMd()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)closeMd()});
 if(sb){
-  sb.auth.onAuthStateChange((ev,session)=>{const was=user&&user.id;user=session&&session.user||null;cloudUI();if(user&&user.id!==was)setTimeout(()=>sync(false),0)});
+  sb.auth.onAuthStateChange((ev,session)=>{const was=user&&user.id;user=session&&session.user||null;cloudUI();if(!user)isAdmin=false;if(user&&user.id!==was){claim(user);checkAdmin();setTimeout(()=>sync(false),0)}});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&user)sync(false)});
   setInterval(()=>{if(!document.hidden&&user&&!db.dirty)sync(false)},60000);
   addEventListener('online',()=>{if(user)sync(false)});

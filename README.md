@@ -10,4 +10,4 @@ Web aplikacija za nasumično raspoređivanje učenika u učionici.
 - sačuvani rasporedi sa nazivom i datumom od kog važe
 - više odeljenja
 
-Podaci se čuvaju u pregledaču, a posle prijave (isti nalog kao Kviz arena) i na internetu u Supabase bazi, pa su isti na svim uređajima. Šema baze je u `supabase.sql`.
+Podaci se čuvaju u pregledaču, a posle prijave i na internetu u Supabase bazi (projekat Kviz arene), odvojeno za svakog korisnika. Administrator dodaje korisnike (e-mail + lozinka) u aplikaciji, preko serverske funkcije `supabase/functions/rs-korisnici`. Šema baze je u `supabase.sql`.
