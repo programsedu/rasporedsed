@@ -234,8 +234,9 @@ body.sbopen{padding-bottom:190px}
   <div class="pg">
     <div>
       <label class="chk"><input type="checkbox" id="wishOn"> <span><b>Željeni parovi</b> (važe samo za sledeće razmeštanje)</span></label>
-      <p class="hint">Učenik bira sa kim želi da sedi. Pri sledećem „Rasporedi nasumično“ sedeće zajedno u klupi, a posle toga se želja briše i parovi se dalje menjaju kao i obično.</p>
-      <div class="bar"><select id="wA" aria-label="Učenik"></select><span>želi da sedi sa</span><select id="wB" aria-label="Sa kim"></select><button class="btn" id="wAdd" type="button">Dodaj želju</button></div>
+      <p class="hint">Učenik bira sa kim želi da sedi, a možeš izabrati i klupu (kolonu i red). Pri sledećem „Rasporedi nasumično“ sedeće zajedno u toj klupi, a posle toga se želja briše i parovi se dalje menjaju kao i obično.</p>
+      <div class="bar"><select id="wA" aria-label="Učenik"></select><span>želi da sedi sa</span><select id="wB" aria-label="Sa kim"></select></div>
+      <div class="bar"><span>u klupi</span><select id="wD" aria-label="Klupa"></select><button class="btn" id="wAdd" type="button">Dodaj želju</button></div>
       <ul class="plist" id="wList"></ul>
     </div>
     <div>
@@ -572,11 +573,16 @@ function sepViol(c,seats){
   return out;
 }
 function cost(c,seats){return (c.noRepeat?repeats(c,seats).w:0)+1000*sepViol(c,seats).length}
+const deskLbl=k=>{const [a,b]=k.split(',').map(Number);return `Kolona ${a+1}, ${b+1}. red`};
 function renderPairs(c,m){
   $('wishOn').checked=!!c.wishOn;$('sepOn').checked=!!c.sepOn;
   const opts=c.students.slice().sort((a,b)=>a.name.localeCompare(b.name,'sr')).map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
   for(const k of ['wA','wB','sA','sB']){const el=$(k),v=el.value;el.innerHTML='<option value="">— izaberi —</option>'+opts;if(v&&m[v])el.value=v}
-  $('wList').innerHTML=c.wishes.map(([a,b],i)=>`<li class="w">${esc(m[a].name)} ↔ ${esc(m[b].name)}<button data-w="${i}" aria-label="Ukloni želju">×</button></li>`).join('')||'<li style="border:0;background:none;padding:0;color:var(--mut)">Nema želja.</li>';
+  const D=desks(c),dl=D.map(d=>d.k+','+d.r),dv=$('wD').value;
+  $('wD').innerHTML='<option value="">bilo kojoj (nasumično)</option>'+D.slice().sort((x,y)=>x.k-y.k||x.r-y.r).map(d=>`<option value="${d.k},${d.r}">${deskLbl(d.k+','+d.r)}</option>`).join('');
+  if(dv&&dl.includes(dv))$('wD').value=dv;
+  c.wishes.forEach(w=>{if(w[2]&&!dl.includes(w[2]))w.length=2});
+  $('wList').innerHTML=c.wishes.map(([a,b,dk],i)=>`<li class="w">${esc(m[a].name)} ↔ ${esc(m[b].name)}${dk?` · ${deskLbl(dk)}`:''}<button data-w="${i}" aria-label="Ukloni želju">×</button></li>`).join('')||'<li style="border:0;background:none;padding:0;color:var(--mut)">Nema želja.</li>';
   $('sList').innerHTML=c.seps.map(([a,b],i)=>`<li class="s">${esc(m[a].name)} – ${esc(m[b].name)}<button data-s="${i}" aria-label="Ukloni razdvajanje">×</button></li>`).join('')||'<li style="border:0;background:none;padding:0;color:var(--mut)">Nema razdvojenih parova.</li>';
 }
 function improve(c,seats,free){
@@ -623,7 +629,7 @@ function doShuffle(){
   if(freeAll.length<2){toast('Nema koga da razmestim – svi su zamrznuti');return}
   hist.push(c.seats.slice());if(hist.length>30)hist.shift();
   let studs=freeAll.map(i=>c.seats[i]).filter(Boolean);const base=c.seats.slice();freeAll.forEach(i=>base[i]=null);
-  const reserved=new Set(),fset=new Set(freeAll),done=[],failed=[];
+  const reserved=new Set(),fset=new Set(freeAll),done=[],failed=[],movedW=[];
   if(c.wishOn&&c.wishes.length&&c.per>1){
     for(const w of shuffle(c.wishes.slice())){const [a,b]=w,fa=L.has(a),fb=L.has(b);
       if(fa&&fb){done.push(w);continue}
@@ -632,7 +638,8 @@ function doShuffle(){
         cand.sort((x,y)=>Math.abs(x-si)-Math.abs(y-si));if(!cand.length){failed.push(w);continue}
         base[cand[0]]=mv;reserved.add(cand[0]);studs=studs.filter(x=>x!==mv);done.push(w);continue}
       if(!studs.includes(a)||!studs.includes(b)){failed.push(w);continue}
-      const opts=[];for(let i=0;i+1<c.seats.length;i++){if(Math.floor(i/c.per)!==Math.floor((i+1)/c.per))continue;if(fset.has(i)&&fset.has(i+1)&&!reserved.has(i)&&!reserved.has(i+1))opts.push(i)}
+      let opts=[];for(let i=0;i+1<c.seats.length;i++){if(Math.floor(i/c.per)!==Math.floor((i+1)/c.per))continue;if(fset.has(i)&&fset.has(i+1)&&!reserved.has(i)&&!reserved.has(i+1))opts.push(i)}
+      if(w[2]){const D=desks(c),di=D.findIndex(d=>d.k+','+d.r===w[2]),inD=opts.filter(i=>Math.floor(i/c.per)===di);if(inD.length)opts=inD;else movedW.push(w)}
       if(!opts.length){failed.push(w);continue}
       const i=opts[Math.floor(Math.random()*opts.length)],sw=Math.random()<.5;base[i]=sw?b:a;base[i+1]=sw?a:b;reserved.add(i);reserved.add(i+1);studs=studs.filter(x=>x!==a&&x!==b);done.push(w);
     }
@@ -642,7 +649,7 @@ function doShuffle(){
   let next=plan(c,free,studs,base),best=cost(c,next);
   for(let t=0;t<40&&best>0;t++){const nx=improve(c,t?plan(c,free,studs,base):next.slice(),free),cs=cost(c,nx);if(cs<best){next=nx;best=cs}}
   const rep0=c.noRepeat?repeats(c,next):{n:0},svN=sepViol(c,next).length;
-  const extra=(done.length?` · ispunjeno želja: ${done.length}`:'')+(failed.length?` · ${failed.length} želja nije moguća (nema slobodne klupe)`:'')+(svN?` · ${svN} razdvojenih ipak sede blizu (nema mesta)`:'');
+  const extra=(done.length?` · ispunjeno želja: ${done.length}`:'')+(failed.length?` · ${failed.length} želja nije moguća (nema slobodne klupe)`:'')+(movedW.length?` · ${movedW.length} par sedi u drugoj klupi (izabrana je zauzeta)`:'')+(svN?` · ${svN} razdvojenih ipak sede blizu (nema mesta)`:'');
   const consume=()=>{if(done.length){c.wishes=c.wishes.filter(w=>!done.includes(w))}};
   const msg=(!c.noRepeat?'Učenici su razmešteni':rep0.n?`Razmešteno – ${rep0.n} ${rep0.n%10===1&&rep0.n%100!==11?'par se ponovio':[2,3,4].includes(rep0.n%10)&&![12,13,14].includes(rep0.n%100)?'para se ponovilo':'parova se ponovilo'} (svi novi parovi nisu mogući)`:'Razmešteno – svi parovi su novi')+extra;
   sel=-1;
@@ -756,7 +763,11 @@ const samePair=(p,a,b)=>(p[0]===a&&p[1]===b)||(p[0]===b&&p[1]===a);
 $('wAdd').onclick=()=>{const c=cur(),a=$('wA').value,b=$('wB').value,m=byId(c);if(!a||!b){toast('Izaberi oba učenika');return}if(a===b){toast('Izaberi dva različita učenika');return}
   const busyW=c.wishes.find(w=>w.includes(a)||w.includes(b));if(busyW){const who=busyW.includes(a)?a:b;toast(m[who].name+' već ima želju – prvo je ukloni');return}
   if(c.seps.some(p=>samePair(p,a,b))){toast('Ova dva učenika su označena kao razdvojeni');return}
-  c.wishes.push([a,b]);c.wishOn=true;$('wA').value='';$('wB').value='';save();render();toast('Želja dodata – važi pri sledećem razmeštanju')};
+  const dk=$('wD').value;if(dk&&c.wishes.some(w=>w[2]===dk)){toast('Ta klupa je već izabrana za drugu želju');return}
+  const D=desks(c),di=dk?D.findIndex(d=>d.k+','+d.r===dk):-1;
+  if(di>=0){const L=new Set(c.locked),fz=[];for(let p=0;p<c.per;p++){const id=c.seats[di*c.per+p];if(id&&L.has(id))fz.push(id)}
+    if(c.per-fz.length<2&&!fz.includes(a)&&!fz.includes(b)){toast('U toj klupi sedi zamrznut učenik – izaberi drugu klupu');return}}
+  c.wishes.push(dk?[a,b,dk]:[a,b]);c.wishOn=true;$('wA').value='';$('wB').value='';$('wD').value='';save();render();toast('Želja dodata – važi pri sledećem razmeštanju')};
 $('sAdd').onclick=()=>{const c=cur(),a=$('sA').value,b=$('sB').value;if(!a||!b){toast('Izaberi oba učenika');return}if(a===b){toast('Izaberi dva različita učenika');return}
   if(c.seps.some(p=>samePair(p,a,b))){toast('Ovaj par je već razdvojen');return}
   if(c.wishes.some(p=>samePair(p,a,b))){toast('Za ovaj par postoji želja da sede zajedno – prvo je ukloni');return}
