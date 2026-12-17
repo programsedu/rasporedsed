@@ -83,7 +83,7 @@ label{display:block;font-size:14px;color:var(--mut);margin:0 0 4px}
 .row{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px}.row>div{flex:1 1 110px}
 .row input{width:100%}
 .chk{display:flex;gap:10px;align-items:center;font-size:15px;color:var(--ink);min-height:44px}
-.chk input{width:20px;height:20px}
+.chk input{width:20px;height:20px;flex:none}
 .nm.long{font-size:13px;-webkit-line-clamp:3}
 .g{position:absolute;right:6px;bottom:3px;font-size:17px;font-weight:700;line-height:1;pointer-events:none}
 .g.m{color:light-dark(#1d4ed8,#93c5fd)}.g.z{color:light-dark(#be185d,#f9a8d4)}
@@ -165,6 +165,14 @@ body.sbopen{padding-bottom:190px}
 .md .cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:12px 0}
 .md .cmp div{border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px}
 .md .cmp b{display:block;font-size:15px;margin-bottom:4px}
+.pg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.pg .bar select{flex:1 1 150px;min-width:0}.pg .bar span{color:var(--mut)}
+.plist{list-style:none;padding:0;margin:10px 0 0;display:flex;flex-wrap:wrap;gap:6px}
+.plist li{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;background:var(--floor);padding:2px 4px 2px 12px;font-size:15px}
+.plist li.w{border-color:var(--sel)}.plist li.s{border-color:#dc2626}
+.plist button{border:0;background:transparent;cursor:pointer;min-width:36px;min-height:36px;border-radius:999px;font-size:20px;color:var(--mut)}
+.seat.sepbad .nm{box-shadow:inset 0 0 0 3px #dc2626}
+@media(max-width:700px){.pg{grid-template-columns:minmax(0,1fr)}}
 .toast{position:fixed;left:50%;top:16px;z-index:30;transform:translateX(-50%);background:var(--board);color:#fff;padding:10px 18px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 @media(max-width:700px){.panel{grid-template-columns:minmax(0,1fr)}.seat{width:100px}.room{--sh:60px;padding:14px 40px 56px}.nm,.nm.long{font-size:12.5px;-webkit-line-clamp:3;padding-right:18px}}
@@ -219,6 +227,24 @@ body.sbopen{padding-bottom:190px}
   <p class="hint">Sačuvaj raspored koji važi sada, ili napravi sledeći raspored i sačuvaj ga sa datumom od kog počinje. Kad raspored ističe, na vrhu se pojavi podsetnik, a „Podsetnik u kalendar“ ga dodaje i u kalendar na telefonu ili računaru. Naziv i datum možeš kasnije da menjaš u spisku.</p>
   <ul class="svl" id="svl"></ul>
   <p class="empty-l" id="svEmpty" hidden>Još nema sačuvanih rasporeda.</p>
+</section>
+
+<section class="sv" id="prs">
+  <h2>Parovi</h2>
+  <div class="pg">
+    <div>
+      <label class="chk"><input type="checkbox" id="wishOn"> <span><b>Željeni parovi</b> (važe samo za sledeće razmeštanje)</span></label>
+      <p class="hint">Učenik bira sa kim želi da sedi. Pri sledećem „Rasporedi nasumično“ sedeće zajedno u klupi, a posle toga se želja briše i parovi se dalje menjaju kao i obično.</p>
+      <div class="bar"><select id="wA" aria-label="Učenik"></select><span>želi da sedi sa</span><select id="wB" aria-label="Sa kim"></select><button class="btn" id="wAdd" type="button">Dodaj želju</button></div>
+      <ul class="plist" id="wList"></ul>
+    </div>
+    <div>
+      <label class="chk"><input type="checkbox" id="sepOn"> <span><b>Razdvojeni učenici</b> (ne sede u istoj klupi, ni jedno ispred ni iza drugog)</span></label>
+      <p class="hint">Važi pri svakom razmeštanju, dok par ne ukloniš. Ako ih ručno staviš blizu, njihova mesta se oboje crveno.</p>
+      <div class="bar"><select id="sA" aria-label="Prvi učenik"></select><span>i</span><select id="sB" aria-label="Drugi učenik"></select><button class="btn" id="sAdd" type="button">Razdvoji</button></div>
+      <ul class="plist" id="sList"></ul>
+    </div>
+  </div>
 </section>
 
 <section class="stu">
@@ -394,19 +420,22 @@ for(const c of db.classes)for(const s of c.students)if(s.g!=='m'&&s.g!=='z')s.g=
 db.seed1=true;db.seed2=true;
 const store=()=>{try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}};
 const save=()=>{db.mt=Date.now();db.dirty=true;store();try{queueSync()}catch(e){}};
-const cur=()=>{const c=db.classes.find(c=>c.id===db.cur)||db.classes[0];if(!c.pairs||typeof c.pairs!=='object')c.pairs={};if(c.noRepeat===undefined)c.noRepeat=true;return c};
+const cur=()=>{const c=db.classes.find(c=>c.id===db.cur)||db.classes[0];if(!Array.isArray(c.wishes))c.wishes=[];if(!Array.isArray(c.seps))c.seps=[];if(c.wishOn===undefined)c.wishOn=true;if(c.sepOn===undefined)c.sepOn=true;if(!c.pairs||typeof c.pairs!=='object')c.pairs={};if(c.noRepeat===undefined)c.noRepeat=true;return c};
 let hist=[],sel=-1,busy=false;
 const byId=c=>Object.fromEntries(c.students.map(s=>[s.id,s]));
 
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),1800)}
 
+let sepBad=new Set();
 function seatHTML(c,i,m){
   const id=c.seats[i],s=id&&m[id],fr=s&&c.locked.includes(id);
   if(!s)return `<div class="seat${sel===i?' sel':''}" data-i="${i}" data-empty="1"><button class="nm empty" data-a="pick" aria-label="Slobodno mesto">slobodno</button></div>`;
-  return `<div class="seat${fr?' frozen':''}${sel===i?' sel':''}" data-i="${i}" draggable="true"><button class="nm${s.name.length>15?' long':''}" data-a="pick">${esc(s.name)}</button>${s.g?`<span class="g ${s.g}" aria-hidden="true">${GS[s.g]}</span>`:''}<button class="lk" data-a="lock" aria-label="${fr?'Odmrzni':'Zamrzni'} ${esc(s.name)}" aria-pressed="${fr}">${fr?LOCK:OPEN}</button></div>`;
+  return `<div class="seat${fr?' frozen':''}${sel===i?' sel':''}${sepBad.has(id)?' sepbad':''}" data-i="${i}" draggable="true"><button class="nm${s.name.length>15?' long':''}" data-a="pick">${esc(s.name)}</button>${s.g?`<span class="g ${s.g}" aria-hidden="true">${GS[s.g]}</span>`:''}<button class="lk" data-a="lock" aria-label="${fr?'Odmrzni':'Zamrzni'} ${esc(s.name)}" aria-pressed="${fr}">${fr?LOCK:OPEN}</button></div>`;
 }
 function render(){
   const c=cur(),m=byId(c);
+  const ids0=new Set(c.students.map(s=>s.id));c.wishes=c.wishes.filter(([a,b])=>ids0.has(a)&&ids0.has(b));c.seps=c.seps.filter(([a,b])=>ids0.has(a)&&ids0.has(b));
+  const sv0=sepViol(c,c.seats);sepBad=new Set(sv0.flatMap(v=>[v.a,v.b]));
   $('cls').innerHTML=db.classes.map(k=>`<option value="${esc(k.id)}"${k.id===c.id?' selected':''}>${esc(k.name)}</option>`).join('');
   const D=desks(c),mxr=Math.max(...c.colRows),idx={};D.forEach((d,di)=>idx[d.k+','+d.r]=di);
   const cols=Array.from({length:c.cols},(_,k)=>{let h='';for(let r=0;r<mxr;r++){const di=idx[k+','+r];if(di==null){h+='<div class="sp"></div>';continue}let s='';for(let p=0;p<c.per;p++)s+=seatHTML(c,di*c.per+p,m);h+=`<div class="desk" title="Kolona ${k+1}, ${r+1}. red">${s}</div>`}return h});
@@ -431,7 +460,8 @@ function render(){
     if(nu)w+=`<div class="warn">Za ${nu} ${nu===1?'učenika':'učenika'} nije označen pol (žuto ? u spisku) – klikni na znak da ga postaviš.</div>`;
     if(Math.abs(nb-ng)>1)w+=`<div class="warn">Ima ${Math.abs(nb-ng)} ${nb>ng?'dečaka':'devojčica'} više, pa neće svi parovi moći da budu dečak–devojčica. Višak sedi zajedno ili sam.</div>`;
   }
-  $('warn').innerHTML=w;
+  if(sv0.length)w+=`<div class="warn">Razdvojeni učenici sede blizu: ${sv0.map(v=>`<b>${esc(m[v.a].name)}</b> i <b>${esc(m[v.b].name)}</b> (${v.how})`).join(', ')}. Klikni „Rasporedi nasumično“ ili ih ručno premesti.</div>`;
+  $('warn').innerHTML=w;renderPairs(c,m);
   $('mixed').checked=!!c.mixed;$('norep').checked=!!c.noRepeat;
   const np=Object.keys(c.pairs).length;$('clrPairs').textContent=np?`Obriši istoriju parova (${np})`:'Obriši istoriju parova';$('clrPairs').disabled=!np;
   $('list').innerHTML=c.students.map(s=>`<li data-id="${esc(s.id)}"><button class="gb ${s.g||'u'}" data-a="g" aria-label="Promeni pol: ${esc(s.name)}">${s.g?GS[s.g]:'?'}</button><button class="nmb" data-a="ed" title="Klikni da promeniš ime">${esc(s.name)}</button><button class="x" data-a="rm" aria-label="Ukloni ${esc(s.name)}">×</button></li>`).join('')||'';
@@ -534,20 +564,35 @@ const pk=(a,b)=>a<b?a+'|'+b:b+'|'+a;
 function deskPairs(c,seats){const out=[],n=Math.floor(seats.length/c.per);for(let d=0;d<n;d++)for(let p=0;p<c.per;p++)for(let q=p+1;q<c.per;q++){const a=seats[d*c.per+p],b=seats[d*c.per+q];if(a&&b)out.push([a,b])}return out}
 function recordPairs(c,seats){const L=new Set(c.locked);for(const [a,b] of deskPairs(c,seats)){if(L.has(a)&&L.has(b))continue;const k=pk(a,b);c.pairs[k]=(c.pairs[k]||0)+1}}
 function repeats(c,seats){const L=new Set(c.locked);let n=0,w=0;for(const [a,b] of deskPairs(c,seats)){if(L.has(a)&&L.has(b))continue;const v=c.pairs[pk(a,b)]||0;if(v){n++;w+=v*v}}return{n,w}}
+function sepViol(c,seats){
+  if(!c.sepOn||!c.seps.length)return [];const D=desks(c),pos={};
+  seats.forEach((id,i)=>{if(id){const di=Math.floor(i/c.per),d=D[di];if(d)pos[id]={di,k:d.k,r:d.r}}});
+  const out=[];for(const [a,b] of c.seps){const pa=pos[a],pb=pos[b];if(!pa||!pb)continue;
+    if(pa.di===pb.di)out.push({a,b,how:'u istoj klupi'});else if(pa.k===pb.k&&Math.abs(pa.r-pb.r)===1)out.push({a,b,how:'jedno iza drugog'})}
+  return out;
+}
+function cost(c,seats){return (c.noRepeat?repeats(c,seats).w:0)+1000*sepViol(c,seats).length}
+function renderPairs(c,m){
+  $('wishOn').checked=!!c.wishOn;$('sepOn').checked=!!c.sepOn;
+  const opts=c.students.slice().sort((a,b)=>a.name.localeCompare(b.name,'sr')).map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+  for(const k of ['wA','wB','sA','sB']){const el=$(k),v=el.value;el.innerHTML='<option value="">— izaberi —</option>'+opts;if(v&&m[v])el.value=v}
+  $('wList').innerHTML=c.wishes.map(([a,b],i)=>`<li class="w">${esc(m[a].name)} ↔ ${esc(m[b].name)}<button data-w="${i}" aria-label="Ukloni želju">×</button></li>`).join('')||'<li style="border:0;background:none;padding:0;color:var(--mut)">Nema želja.</li>';
+  $('sList').innerHTML=c.seps.map(([a,b],i)=>`<li class="s">${esc(m[a].name)} – ${esc(m[b].name)}<button data-s="${i}" aria-label="Ukloni razdvajanje">×</button></li>`).join('')||'<li style="border:0;background:none;padding:0;color:var(--mut)">Nema razdvojenih parova.</li>';
+}
 function improve(c,seats,free){
-  let cw=repeats(c,seats).w;if(!cw)return seats;const m=byId(c),mx=c.mixed&&c.per>1;
+  let cw=cost(c,seats);if(!cw)return seats;const m=byId(c),mx=c.mixed&&c.per>1;
   for(let it=0;it<4000&&cw>0;it++){
     const i=free[Math.floor(Math.random()*free.length)],j=free[Math.floor(Math.random()*free.length)];if(i===j)continue;
     const a=seats[i],b=seats[j];if(!a&&!b)continue;
     if((!a||!b)&&(mx||c.back))continue;
     if(mx&&m[a].g!==m[b].g)continue;
-    seats[i]=b;seats[j]=a;const w=repeats(c,seats).w;
+    seats[i]=b;seats[j]=a;const w=cost(c,seats);
     if(w<=cw)cw=w;else{seats[i]=a;seats[j]=b}
   }
   return seats;
 }
-function plan(c,free){
-  const m=byId(c),studs=shuffle(free.map(i=>c.seats[i]).filter(Boolean)),next=c.seats.slice();
+function plan(c,free,studsIn,base){
+  const m=byId(c),studs=shuffle(studsIn?studsIn.slice():free.map(i=>c.seats[i]).filter(Boolean)),next=(base||c.seats).slice();
   free.forEach(i=>next[i]=null);
   if(!(c.mixed&&c.per>1)){
     const order=c.back?free.slice():shuffle(free.slice());
@@ -574,24 +619,40 @@ function plan(c,free){
 }
 function doShuffle(){
   if(busy)return;const c=cur();
-  const free=[];c.seats.forEach((id,i)=>{if(!(id&&c.locked.includes(id)))free.push(i)});
-  if(free.length<2){toast('Nema koga da razmestim – svi su zamrznuti');return}
+  const L=new Set(c.locked),freeAll=[];c.seats.forEach((id,i)=>{if(!(id&&L.has(id)))freeAll.push(i)});
+  if(freeAll.length<2){toast('Nema koga da razmestim – svi su zamrznuti');return}
   hist.push(c.seats.slice());if(hist.length>30)hist.shift();
-  let next=plan(c,free),rep0=null;
-  if(c.noRepeat){
-    recordPairs(c,c.seats);
-    rep0=repeats(c,next);
-    for(let t=0;t<40&&rep0.w>0;t++){const nx=improve(c,t?plan(c,free):next.slice(),free),r=repeats(c,nx);if(r.w<rep0.w){next=nx;rep0=r}}
+  let studs=freeAll.map(i=>c.seats[i]).filter(Boolean);const base=c.seats.slice();freeAll.forEach(i=>base[i]=null);
+  const reserved=new Set(),fset=new Set(freeAll),done=[],failed=[];
+  if(c.wishOn&&c.wishes.length&&c.per>1){
+    for(const w of shuffle(c.wishes.slice())){const [a,b]=w,fa=L.has(a),fb=L.has(b);
+      if(fa&&fb){done.push(w);continue}
+      if(fa||fb){const fz=fa?a:b,mv=fa?b:a,si=c.seats.indexOf(fz);if(si<0||!studs.includes(mv)){failed.push(w);continue}
+        const d=Math.floor(si/c.per),cand=[];for(let p=0;p<c.per;p++){const j=d*c.per+p;if(j!==si&&fset.has(j)&&!reserved.has(j))cand.push(j)}
+        cand.sort((x,y)=>Math.abs(x-si)-Math.abs(y-si));if(!cand.length){failed.push(w);continue}
+        base[cand[0]]=mv;reserved.add(cand[0]);studs=studs.filter(x=>x!==mv);done.push(w);continue}
+      if(!studs.includes(a)||!studs.includes(b)){failed.push(w);continue}
+      const opts=[];for(let i=0;i+1<c.seats.length;i++){if(Math.floor(i/c.per)!==Math.floor((i+1)/c.per))continue;if(fset.has(i)&&fset.has(i+1)&&!reserved.has(i)&&!reserved.has(i+1))opts.push(i)}
+      if(!opts.length){failed.push(w);continue}
+      const i=opts[Math.floor(Math.random()*opts.length)],sw=Math.random()<.5;base[i]=sw?b:a;base[i+1]=sw?a:b;reserved.add(i);reserved.add(i+1);studs=studs.filter(x=>x!==a&&x!==b);done.push(w);
+    }
   }
-  const msg=!c.noRepeat?'Učenici su razmešteni':rep0.n?`Razmešteno – ${rep0.n} ${rep0.n%10===1&&rep0.n%100!==11?'par se ponovio':[2,3,4].includes(rep0.n%10)&&![12,13,14].includes(rep0.n%100)?'para se ponovilo':'parova se ponovilo'} (svi novi parovi nisu mogući)`:'Razmešteno – svi parovi su novi';
+  const free=freeAll.filter(i=>!reserved.has(i));
+  if(c.noRepeat)recordPairs(c,c.seats);
+  let next=plan(c,free,studs,base),best=cost(c,next);
+  for(let t=0;t<40&&best>0;t++){const nx=improve(c,t?plan(c,free,studs,base):next.slice(),free),cs=cost(c,nx);if(cs<best){next=nx;best=cs}}
+  const rep0=c.noRepeat?repeats(c,next):{n:0},svN=sepViol(c,next).length;
+  const extra=(done.length?` · ispunjeno želja: ${done.length}`:'')+(failed.length?` · ${failed.length} želja nije moguća (nema slobodne klupe)`:'')+(svN?` · ${svN} razdvojenih ipak sede blizu (nema mesta)`:'');
+  const consume=()=>{if(done.length){c.wishes=c.wishes.filter(w=>!done.includes(w))}};
+  const msg=(!c.noRepeat?'Učenici su razmešteni':rep0.n?`Razmešteno – ${rep0.n} ${rep0.n%10===1&&rep0.n%100!==11?'par se ponovio':[2,3,4].includes(rep0.n%10)&&![12,13,14].includes(rep0.n%100)?'para se ponovilo':'parova se ponovilo'} (svi novi parovi nisu mogući)`:'Razmešteno – svi parovi su novi')+extra;
   sel=-1;
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if(reduce){c.seats=next;save();render();toast(msg);return}
+  if(reduce){c.seats=next;consume();save();render();toast(msg);return}
   busy=true;$('go').disabled=true;render();
   const m=byId(c),names=c.students.map(s=>s.name),els=free.map(i=>document.querySelector(`.seat[data-i="${i}"]`)).filter(Boolean);
   let t=0;const iv=setInterval(()=>{
     for(const el of els){const b=el.querySelector('.nm');el.classList.toggle('spin');if(b&&!b.classList.contains('empty'))b.textContent=names[Math.floor(Math.random()*names.length)]}
-    if(++t>9){clearInterval(iv);c.seats=next;save();busy=false;$('go').disabled=false;render();toast(msg)}
+    if(++t>9){clearInterval(iv);c.seats=next;consume();save();busy=false;$('go').disabled=false;render();toast(msg)}
   },70);
 }
 
@@ -689,6 +750,19 @@ function showDup(d){if(d.length)$('warn').insertAdjacentHTML('beforeend',`<div c
 $('bulkAdd').onclick=()=>bulk(false);$('bulkReplace').onclick=()=>bulk(true);
 $('norep').onchange=e=>{cur().noRepeat=e.target.checked;save();render()};
 $('clrPairs').onclick=()=>{const b=$('clrPairs');if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Klikni ponovo za brisanje';setTimeout(()=>{b.dataset.c='';render()},3000);return}b.dataset.c='';cur().pairs={};save();render();toast('Istorija parova je obrisana')};
+$('wishOn').onchange=e=>{cur().wishOn=e.target.checked;save();render()};
+$('sepOn').onchange=e=>{cur().sepOn=e.target.checked;save();render()};
+const samePair=(p,a,b)=>(p[0]===a&&p[1]===b)||(p[0]===b&&p[1]===a);
+$('wAdd').onclick=()=>{const c=cur(),a=$('wA').value,b=$('wB').value,m=byId(c);if(!a||!b){toast('Izaberi oba učenika');return}if(a===b){toast('Izaberi dva različita učenika');return}
+  const busyW=c.wishes.find(w=>w.includes(a)||w.includes(b));if(busyW){const who=busyW.includes(a)?a:b;toast(m[who].name+' već ima želju – prvo je ukloni');return}
+  if(c.seps.some(p=>samePair(p,a,b))){toast('Ova dva učenika su označena kao razdvojeni');return}
+  c.wishes.push([a,b]);c.wishOn=true;$('wA').value='';$('wB').value='';save();render();toast('Želja dodata – važi pri sledećem razmeštanju')};
+$('sAdd').onclick=()=>{const c=cur(),a=$('sA').value,b=$('sB').value;if(!a||!b){toast('Izaberi oba učenika');return}if(a===b){toast('Izaberi dva različita učenika');return}
+  if(c.seps.some(p=>samePair(p,a,b))){toast('Ovaj par je već razdvojen');return}
+  if(c.wishes.some(p=>samePair(p,a,b))){toast('Za ovaj par postoji želja da sede zajedno – prvo je ukloni');return}
+  c.seps.push([a,b]);c.sepOn=true;$('sA').value='';$('sB').value='';save();render();toast('Par je razdvojen – važi pri svakom razmeštanju')};
+$('wList').onclick=e=>{const b=e.target.closest('[data-w]');if(!b)return;const c=cur();c.wishes.splice(+b.dataset.w,1);save();render()};
+$('sList').onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;const c=cur();c.seps.splice(+b.dataset.s,1);save();render()};
 $('mixed').onchange=e=>{cur().mixed=e.target.checked;save();render();if(e.target.checked&&cur().per<2)toast('Za ovu opciju klupe moraju imati bar 2 mesta')};
 const cl=(v,a,b)=>{const n=parseInt(v);return Math.max(a,Math.min(b,isNaN(n)?a:n))};
 function relayout(c,fn){
