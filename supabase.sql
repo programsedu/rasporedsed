@@ -41,3 +41,7 @@ insert into public.rs_admins (user_id)
 select owner from public.raspored_sedenja
 where (select count(*) from public.raspored_sedenja) = 1
 on conflict do nothing;
+
+-- serverska funkcija rs-korisnici (service role) mora da čita i piše ove tabele
+grant select, insert, update, delete on public.rs_admins to service_role;
+grant select, insert, update, delete on public.rs_users to service_role;
