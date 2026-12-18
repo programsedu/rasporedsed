@@ -187,6 +187,7 @@ body.sbopen{padding-bottom:190px}
     <select id="cls" aria-label="Odeljenje"></select>
     <label class="mix"><input type="checkbox" id="mixed"> Dečak sa devojčicom</label>
     <label class="mix"><input type="checkbox" id="norep"> Bez ponavljanja parova</label>
+    <label class="mix"><input type="checkbox" id="nodesk"> Bez ponavljanja klupa</label>
     <button class="btn go" id="go">Rasporedi nasumično</button>
     <button class="btn" id="undo" disabled>Vrati</button>
     <button class="btn cloud" id="cloudBtn" type="button"></button>
@@ -202,7 +203,7 @@ body.sbopen{padding-bottom:190px}
 </div>
 
 <div class="info" id="info"></div>
-<p class="hint">Klikni na mesto u učionici: dole se otvara panel gde biraš ko sedi tu i možeš da ga zamrzneš – zamrznut učenik ostaje na mestu pri nasumičnom raspoređivanju. Klik na dva mesta zaredom ih zameni, a katanac zamrzava odmah. Uključi „Dečak sa devojčicom“ da u svakoj klupi sede dečak i devojčica. „Bez ponavljanja parova“ pamti ko je već sedeo zajedno i pri svakom novom rasporedu pravi nove parove.</p>
+<p class="hint">Klikni na mesto u učionici: dole se otvara panel gde biraš ko sedi tu i možeš da ga zamrzneš – zamrznut učenik ostaje na mestu pri nasumičnom raspoređivanju. Klik na dva mesta zaredom ih zameni, a katanac zamrzava odmah. Uključi „Dečak sa devojčicom“ da u svakoj klupi sede dečak i devojčica. „Bez ponavljanja parova“ pamti ko je već sedeo zajedno i pri svakom novom rasporedu pravi nove parove, a „Bez ponavljanja klupa“ pamti u kojoj je klupi svaki učenik sedeo poslednja tri puta i premešta ga u drugu.</p>
 <div id="warn"></div><div id="todayBox"></div>
 <div class="bar" style="margin-top:12px">
   <button class="btn" id="unfreeze">Odmrzni sve</button>
@@ -421,7 +422,7 @@ for(const c of db.classes)for(const s of c.students)if(s.g!=='m'&&s.g!=='z')s.g=
 db.seed1=true;db.seed2=true;
 const store=()=>{try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}};
 const save=()=>{db.mt=Date.now();db.dirty=true;store();try{queueSync()}catch(e){}};
-const cur=()=>{const c=db.classes.find(c=>c.id===db.cur)||db.classes[0];if(!Array.isArray(c.wishes))c.wishes=[];if(!Array.isArray(c.seps))c.seps=[];if(c.wishOn===undefined)c.wishOn=true;if(c.sepOn===undefined)c.sepOn=true;if(!c.pairs||typeof c.pairs!=='object')c.pairs={};if(c.noRepeat===undefined)c.noRepeat=true;return c};
+const cur=()=>{const c=db.classes.find(c=>c.id===db.cur)||db.classes[0];if(!c.deskHist||typeof c.deskHist!=='object')c.deskHist={};if(c.noDeskRep===undefined)c.noDeskRep=true;if(!Array.isArray(c.wishes))c.wishes=[];if(!Array.isArray(c.seps))c.seps=[];if(c.wishOn===undefined)c.wishOn=true;if(c.sepOn===undefined)c.sepOn=true;if(!c.pairs||typeof c.pairs!=='object')c.pairs={};if(c.noRepeat===undefined)c.noRepeat=true;return c};
 let hist=[],sel=-1,busy=false;
 const byId=c=>Object.fromEntries(c.students.map(s=>[s.id,s]));
 
@@ -463,8 +464,8 @@ function render(){
   }
   if(sv0.length)w+=`<div class="warn">Razdvojeni učenici sede blizu: ${sv0.map(v=>`<b>${esc(m[v.a].name)}</b> i <b>${esc(m[v.b].name)}</b> (${v.how})`).join(', ')}. Klikni „Rasporedi nasumično“ ili ih ručno premesti.</div>`;
   $('warn').innerHTML=w;renderPairs(c,m);
-  $('mixed').checked=!!c.mixed;$('norep').checked=!!c.noRepeat;
-  const np=Object.keys(c.pairs).length;$('clrPairs').textContent=np?`Obriši istoriju parova (${np})`:'Obriši istoriju parova';$('clrPairs').disabled=!np;
+  $('mixed').checked=!!c.mixed;$('norep').checked=!!c.noRepeat;$('nodesk').checked=!!c.noDeskRep;
+  const np=Object.keys(c.pairs).length,nd=Object.keys(c.deskHist).length;$('clrPairs').textContent=np||nd?`Obriši istoriju (parova: ${np}, klupa: ${nd} učenika)`:'Obriši istoriju parova i klupa';$('clrPairs').disabled=!np&&!nd;
   $('list').innerHTML=c.students.map(s=>`<li data-id="${esc(s.id)}"><button class="gb ${s.g||'u'}" data-a="g" aria-label="Promeni pol: ${esc(s.name)}">${s.g?GS[s.g]:'?'}</button><button class="nmb" data-a="ed" title="Klikni da promeniš ime">${esc(s.name)}</button><button class="x" data-a="rm" aria-label="Ukloni ${esc(s.name)}">×</button></li>`).join('')||'';
   $('emptyl').hidden=c.students.length>0;
   $('undo').disabled=!hist.length;$('unfreeze').disabled=!c.locked.length;
@@ -572,7 +573,11 @@ function sepViol(c,seats){
     if(pa.di===pb.di)out.push({a,b,how:'u istoj klupi'});else if(pa.k===pb.k&&Math.abs(pa.r-pb.r)===1)out.push({a,b,how:'jedno iza drugog'})}
   return out;
 }
-function cost(c,seats){return (c.noRepeat?repeats(c,seats).w:0)+1000*sepViol(c,seats).length}
+const deskKeyOf=c=>{const D=desks(c);return i=>{const d=D[Math.floor(i/c.per)];return d?d.k+','+d.r:''}};
+function recordDesks(c,seats){const L=new Set(c.locked),dk=deskKeyOf(c);seats.forEach((id,i)=>{if(!id||L.has(id))return;const h=c.deskHist[id]||(c.deskHist[id]=[]),k=dk(i);if(h[h.length-1]!==k)h.push(k);if(h.length>3)h.splice(0,h.length-3)})}
+function deskRep(c,seats){if(!c.noDeskRep)return{n:0,w:0};const L=new Set(c.locked),dk=deskKeyOf(c),W=[9,3,1];let n=0,w=0;
+  seats.forEach((id,i)=>{if(!id||L.has(id))return;const h=c.deskHist[id];if(!h||!h.length)return;const k=dk(i);for(let j=0;j<h.length&&j<3;j++){if(h[h.length-1-j]===k){w+=W[j];if(j===0)n++;break}}});return{n,w}}
+function cost(c,seats){return (c.noRepeat?repeats(c,seats).w:0)+deskRep(c,seats).w+1000*sepViol(c,seats).length}
 const deskLbl=k=>{const [a,b]=k.split(',').map(Number);return `Kolona ${a+1}, ${b+1}. red`};
 function renderPairs(c,m){
   $('wishOn').checked=!!c.wishOn;$('sepOn').checked=!!c.sepOn;
@@ -646,10 +651,11 @@ function doShuffle(){
   }
   const free=freeAll.filter(i=>!reserved.has(i));
   if(c.noRepeat)recordPairs(c,c.seats);
+  if(c.noDeskRep)recordDesks(c,c.seats);
   let next=plan(c,free,studs,base),best=cost(c,next);
   for(let t=0;t<40&&best>0;t++){const nx=improve(c,t?plan(c,free,studs,base):next.slice(),free),cs=cost(c,nx);if(cs<best){next=nx;best=cs}}
-  const rep0=c.noRepeat?repeats(c,next):{n:0},svN=sepViol(c,next).length;
-  const extra=(done.length?` · ispunjeno želja: ${done.length}`:'')+(failed.length?` · ${failed.length} želja nije moguća (nema slobodne klupe)`:'')+(movedW.length?` · ${movedW.length} par sedi u drugoj klupi (izabrana je zauzeta)`:'')+(svN?` · ${svN} razdvojenih ipak sede blizu (nema mesta)`:'');
+  const rep0=c.noRepeat?repeats(c,next):{n:0},svN=sepViol(c,next).length,dr=deskRep(c,next);
+  const extra=(done.length?` · ispunjeno želja: ${done.length}`:'')+(failed.length?` · ${failed.length} želja nije moguća (nema slobodne klupe)`:'')+(movedW.length?` · ${movedW.length} par sedi u drugoj klupi (izabrana je zauzeta)`:'')+(svN?` · ${svN} razdvojenih ipak sede blizu (nema mesta)`:'')+(c.noDeskRep?(dr.n?` · ${dr.n} u istoj klupi kao prošli put`:' · svi su u drugoj klupi nego prošli put'):'');
   const consume=()=>{if(done.length){c.wishes=c.wishes.filter(w=>!done.includes(w))}};
   const msg=(!c.noRepeat?'Učenici su razmešteni':rep0.n?`Razmešteno – ${rep0.n} ${rep0.n%10===1&&rep0.n%100!==11?'par se ponovio':[2,3,4].includes(rep0.n%10)&&![12,13,14].includes(rep0.n%100)?'para se ponovilo':'parova se ponovilo'} (svi novi parovi nisu mogući)`:'Razmešteno – svi parovi su novi')+extra;
   sel=-1;
@@ -756,7 +762,8 @@ const bulk=replace=>{
 function showDup(d){if(d.length)$('warn').insertAdjacentHTML('beforeend',`<div class="warn">Nisu dodati jer to ime već postoji: <b>${d.map(esc).join(', ')}</b>. Dopiši prezime ili još jedno slovo da se razlikuju.</div>`)}
 $('bulkAdd').onclick=()=>bulk(false);$('bulkReplace').onclick=()=>bulk(true);
 $('norep').onchange=e=>{cur().noRepeat=e.target.checked;save();render()};
-$('clrPairs').onclick=()=>{const b=$('clrPairs');if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Klikni ponovo za brisanje';setTimeout(()=>{b.dataset.c='';render()},3000);return}b.dataset.c='';cur().pairs={};save();render();toast('Istorija parova je obrisana')};
+$('clrPairs').onclick=()=>{const b=$('clrPairs');if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Klikni ponovo za brisanje';setTimeout(()=>{b.dataset.c='';render()},3000);return}b.dataset.c='';const c=cur();c.pairs={};c.deskHist={};save();render();toast('Istorija parova i klupa je obrisana')};
+$('nodesk').onchange=e=>{cur().noDeskRep=e.target.checked;save();render()};
 $('wishOn').onchange=e=>{cur().wishOn=e.target.checked;save();render()};
 $('sepOn').onchange=e=>{cur().sepOn=e.target.checked;save();render()};
 const samePair=(p,a,b)=>(p[0]===a&&p[1]===b)||(p[0]===b&&p[1]===a);
