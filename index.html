@@ -426,7 +426,7 @@ for(const c of db.classes)for(const s of c.students)if(s.g!=='m'&&s.g!=='z')s.g=
 // Ranije verzije su ovde dodavale početno odeljenje; podaci se sada unose u aplikaciji i čuvaju u pregledaču/na nalogu.
 db.seed1=true;db.seed2=true;
 const store=()=>{try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}};
-const save=()=>{db.mt=Date.now();db.dirty=true;store();try{queueSync()}catch(e){}};
+const save=()=>{try{const c=db.classes.find(x=>x.id===db.cur);if(c){const k=JSON.stringify(c.seats);if(c.seatsKey!==k){c.seatsKey=k;c.seatsAt=Date.now()}}}catch(e){}db.mt=Date.now();db.dirty=true;store();try{queueSync()}catch(e){}};
 const cur=()=>{const c=db.classes.find(c=>c.id===db.cur)||db.classes[0];if(!c.deskHist||typeof c.deskHist!=='object')c.deskHist={};if(c.noDeskRep===undefined)c.noDeskRep=true;if(!Array.isArray(c.wishes))c.wishes=[];if(!Array.isArray(c.seps))c.seps=[];if(c.wishOn===undefined)c.wishOn=true;if(c.sepOn===undefined)c.sepOn=true;if(!c.pairs||typeof c.pairs!=='object')c.pairs={};if(c.noRepeat===undefined)c.noRepeat=true;return c};
 let hist=[],sel=-1,busy=false;
 const byId=c=>Object.fromEntries(c.students.map(s=>[s.id,s]));
@@ -569,8 +569,8 @@ function loadSnap(c,x){
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 const pk=(a,b)=>a<b?a+'|'+b:b+'|'+a;
 function deskPairs(c,seats){const out=[],n=Math.floor(seats.length/c.per);for(let d=0;d<n;d++)for(let p=0;p<c.per;p++)for(let q=p+1;q<c.per;q++){const a=seats[d*c.per+p],b=seats[d*c.per+q];if(a&&b)out.push([a,b])}return out}
-function recordPairs(c,seats){const L=new Set(c.locked);for(const [a,b] of deskPairs(c,seats)){if(L.has(a)&&L.has(b))continue;const k=pk(a,b);c.pairs[k]=(c.pairs[k]||0)+1}}
-function repeats(c,seats){const L=new Set(c.locked),WP=new Set(c.wishOn?(c.wishes||[]).map(w=>pk(w[0],w[1])):[]);let n=0,w=0;for(const [a,b] of deskPairs(c,seats)){if(L.has(a)&&L.has(b))continue;if(WP.has(pk(a,b)))continue;const v=c.pairs[pk(a,b)]||0;if(v){n++;w+=v*v}}return{n,w}}
+function recordPairs(c,seats){const L=new Set(c.locked);if(!c.pairLast||typeof c.pairLast!=='object')c.pairLast={};const t=c.seatsAt||Date.now();for(const [a,b] of deskPairs(c,seats)){if(L.has(a)&&L.has(b))continue;const k=pk(a,b);c.pairs[k]=(c.pairs[k]||0)+1;c.pairLast[k]=Math.max(c.pairLast[k]||0,t)}}
+function repeats(c,seats){const L=new Set(c.locked),WP=new Set(c.wishOn?(c.wishes||[]).map(w=>pk(w[0],w[1])):[]);let n=0,w=0;for(const [a,b] of deskPairs(c,seats)){if(L.has(a)&&L.has(b))continue;if(WP.has(pk(a,b)))continue;const k=pk(a,b),v=c.pairs[k]||0;if(v){n++;const last=(c.pairLast||{})[k],days=last?(Date.now()-last)/864e5:999;w+=30*v*v+(days<=10?400:days<=21?150:days<=45?50:0)}}return{n,w}}
 function sepViol(c,seats){
   if(!c.sepOn||!c.seps.length)return [];const D=desks(c),pos={};
   seats.forEach((id,i)=>{if(id){const di=Math.floor(i/c.per),d=D[di];if(d)pos[id]={di,k:d.k,r:d.r}}});
@@ -657,8 +657,10 @@ function doShuffle(){
     }
   }
   const free=freeAll.filter(i=>!reserved.has(i));
-  if(c.noRepeat)recordPairs(c,c.seats);
-  if(c.noDeskRep)recordDesks(c,c.seats);
+  // u istoriju ide samo raspored koji je bio u upotrebi (bar 30 min) ili je sačuvan – ne svaki klik na „Rasporedi nasumično“
+  const curKey=JSON.stringify(c.seats),inUse=!c.seatsAt||Date.now()-c.seatsAt>30*60*1000||(c.saved||[]).some(x=>JSON.stringify(x.seats)===curKey);
+  if(inUse&&c.noRepeat)recordPairs(c,c.seats);
+  if(inUse&&c.noDeskRep)recordDesks(c,c.seats);
   let next=plan(c,free,studs,base),best=cost(c,next);
   for(let t=0;t<40&&best>0;t++){const nx=improve(c,t?plan(c,free,studs,base):next.slice(),free),cs=cost(c,nx);if(cs<best){next=nx;best=cs}}
   const rep0=c.noRepeat?repeats(c,next):{n:0},svN=sepViol(c,next).length,dr=deskRep(c,next);
@@ -769,7 +771,7 @@ const bulk=replace=>{
 function showDup(d){if(d.length)$('warn').insertAdjacentHTML('beforeend',`<div class="warn">Nisu dodati jer to ime već postoji: <b>${d.map(esc).join(', ')}</b>. Dopiši prezime ili još jedno slovo da se razlikuju.</div>`)}
 $('bulkAdd').onclick=()=>bulk(false);$('bulkReplace').onclick=()=>bulk(true);
 $('norep').onchange=e=>{cur().noRepeat=e.target.checked;save();render()};
-$('clrPairs').onclick=()=>{const b=$('clrPairs');if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Klikni ponovo za brisanje';setTimeout(()=>{b.dataset.c='';render()},3000);return}b.dataset.c='';const c=cur();c.pairs={};c.deskHist={};save();render();toast('Istorija parova i klupa je obrisana')};
+$('clrPairs').onclick=()=>{const b=$('clrPairs');if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Klikni ponovo za brisanje';setTimeout(()=>{b.dataset.c='';render()},3000);return}b.dataset.c='';const c=cur();c.pairs={};c.pairLast={};c.deskHist={};save();render();toast('Istorija parova i klupa je obrisana')};
 $('nodesk').onchange=e=>{cur().noDeskRep=e.target.checked;save();render()};
 $('wishOn').onchange=e=>{cur().wishOn=e.target.checked;save();render()};
 $('sepOn').onchange=e=>{cur().sepOn=e.target.checked;save();render()};
